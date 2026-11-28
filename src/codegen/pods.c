@@ -51,15 +51,15 @@ void emit_pod_types(FILE* output, ASTNode* pods) {
 
 // ==================== printing (log) ====================
 
-// void W__Ball_print(W__Ball_p v) { printf("Ball(x: %f, hp: %d)", v.W__x_m, v.W__hp_m); }
+// void W__Ball_p_print(W__Ball_p v) { printf("Ball(x: %f, hp: %d)", v.W__x_m, v.W__hp_m); }
 // (nested pods call their own print function, so they're declared first)
 void emit_pod_printers(FILE* output, ASTNode* pods) {
     for (ASTNode* pod = pods; pod; pod = pod->next) {
-        fprintf(output, C_VOID C_SPACE C_POD_PRINT_FORMAT C_PRINT_PARAM C_SEMICOLON_NL, pod->data.pod.name,
+        fprintf(output, C_VOID C_SPACE C_POD_PRINT_FORMAT C_PRINT_PARAM C_SEMICOLON_NL, user_type_c_name(pod->data.pod.type),
                 get_c_type_from_enum(pod->data.pod.type));
     }
     for (ASTNode* pod = pods; pod; pod = pod->next) {
-        fprintf(output, C_VOID C_SPACE C_POD_PRINT_FORMAT C_PRINT_PARAM C_LBRACE, pod->data.pod.name,
+        fprintf(output, C_VOID C_SPACE C_POD_PRINT_FORMAT C_PRINT_PARAM C_LBRACE, user_type_c_name(pod->data.pod.type),
                 get_c_type_from_enum(pod->data.pod.type));
         emit_indent(output, 1);
         fprintf(output, C_PRINTF C_LPAREN C_STRING_QUOTE "%s(" C_STRING_QUOTE C_RPAREN C_SEMICOLON_NL, pod->data.pod.name);
@@ -70,7 +70,7 @@ void emit_pod_printers(FILE* output, ASTNode* pods) {
                     f == pod->data.pod.fields ? "" : C_LIST_SEPARATOR, f->name);
             emit_indent(output, 1);
             if (is_user_type(f->type)) {
-                fprintf(output, C_POD_PRINT_FORMAT C_LPAREN C_PRINT_FIELD_OF_V C_RPAREN C_SEMICOLON_NL, user_type_name(f->type), field);
+                fprintf(output, C_POD_PRINT_FORMAT C_LPAREN C_PRINT_FIELD_OF_V C_RPAREN C_SEMICOLON_NL, user_type_c_name(f->type), field);
             } else if (f->type == TYPE_BOOL) {
                 fprintf(output, C_PRINTF C_LPAREN C_STRING_QUOTE "%%s" C_STRING_QUOTE C_COMMA
                         C_BOOL_TO_TEXT_OPEN C_PRINT_FIELD_OF_V C_BOOL_TO_TEXT_CLOSE C_RPAREN C_SEMICOLON_NL, field);
@@ -88,17 +88,17 @@ void emit_pod_printers(FILE* output, ASTNode* pods) {
 // ==================== pods that own text ====================
 
 // For a pod with a str field (here or deeper), the four operations a str has, field by field:
-//   W__Ball_p W__Ball_copy(W__Ball_p v) { v.W__name_m = W__str_copy(v.W__name_m); ...; return v; }
-//   void W__Ball_free(W__Ball_p v) { free(v.W__name_m); ... }
-//   void W__Ball_set(W__Ball_p* variable, W__Ball_p value) {   // copy first, as W__str_set
-//       W__Ball_p copy = W__Ball_copy(value); W__Ball_free(*variable); *variable = copy; }
-//   W__Ball_p W__Ball_temp(W__Ball_p v) { W__temp(v.W__name_m); ...; return v; }
+//   W__Ball_p W__Ball_p_copy(W__Ball_p v) { v.W__name_m = W__str_copy(v.W__name_m); ...; return v; }
+//   void W__Ball_p_free(W__Ball_p v) { free(v.W__name_m); ... }
+//   void W__Ball_p_set(W__Ball_p* variable, W__Ball_p value) {   // copy first, as W__str_set
+//       W__Ball_p copy = W__Ball_p_copy(value); W__Ball_p_free(*variable); *variable = copy; }
+//   W__Ball_p W__Ball_p_temp(W__Ball_p v) { W__temp(v.W__name_m); ...; return v; }
 // Fields that own nothing are copied along with the struct.
 static void emit_function_head(FILE* output, ASTNode* pod, const char* result, const char* format,
                                const char* params, bool prototype) {
     const char* c_name = get_c_type_from_enum(pod->data.pod.type);
     fprintf(output, "%s ", result);
-    fprintf(output, format, pod->data.pod.name);
+    fprintf(output, format, user_type_c_name(pod->data.pod.type));
     fprintf(output, params, c_name, c_name);
     fputs(prototype ? C_SEMICOLON_NL : C_LBRACE, output);
 }
@@ -169,7 +169,7 @@ void emit_pod_ownership(FILE* output, ASTNode* pods) {
 }
 
 void generate_pod_print(FILE* output, ASTNode* value) {
-    fprintf(output, C_POD_PRINT_FORMAT C_LPAREN, user_type_name(value->expr_type));
+    fprintf(output, C_POD_PRINT_FORMAT C_LPAREN, user_type_c_name(value->expr_type));
     generate(output, value, 0);
     fprintf(output, C_RPAREN);
 }
@@ -231,7 +231,28 @@ void generate_pod_default(FILE* output, DataType pod_type, bool in_global) {
     emit_pod_value(output, pod_type, NULL, in_global);
 }
 
+// the variable a field chain starts from (b of b.pos.x), or NULL when it starts from a call or value
+static ASTNode* chain_root(ASTNode* node) {
+    while (node->type == NODE_FIELD_ACCESS) node = node->data.field_access.object;
+    return node->type == NODE_VARIABLE ? node : NULL;
+}
+
 void generate_field_access(FILE* output, ASTNode* node) {
+    // a field of a global or ref pod: read from its place, not from a copy of the whole pod
+    // (generate_variable copies those when they own text). Only text needs the copy, for the
+    // same reason: a call in the expression may replace it. W__temp(W__str_copy(W__g_v.W__name_m))
+    ASTNode* root = chain_root(node);
+    if (root && (root->data.variable.is_global || root->data.variable.is_ref)) {
+        DataType type = node->expr_type;
+        bool copy = type_owns_text(type);
+        if (copy) {
+            emit_temp_open(output, type);
+            emit_copy_open(output, type);
+        }
+        generate_place(output, node);
+        if (copy) fputs(C_RPAREN C_RPAREN, output);
+        return;
+    }
     generate(output, node->data.field_access.object, 0);
     fprintf(output, C_FIELD_SELECT, mangle_field(node->data.field_access.field));
 }

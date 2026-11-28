@@ -1,0 +1,1 @@
+temps ab => temps(label: ab) temp b => temp(label: b) push 1 => push(n: 1)

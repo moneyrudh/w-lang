@@ -60,7 +60,9 @@ Status: ✅ done · 🔨 in progress · ⏳ next · ⬜ later · ❓ blocked on 
 2. ✅ **`ref` parameters** (D13, D16). `fun bounce(b: ref Ball)`, called `bounce(ref b)`, changes
    the caller's variable (any type, `str` too); one use per statement for a variable passed with ref.
 3. ✅ **`str` fields in pods.** A pod with a `str` field (here or in a pod inside it) is stored,
-   copied and freed like a `str` (D2 extended to pods); LeakSanitizer covers it in CI.
+   copied and freed like a `str` (D2 extended to pods); LeakSanitizer covers it in CI. (The plan
+   also named the flat-memory driver test, but it builds at `-O2`, where clang deletes a leaked
+   copy nothing reads: with a free removed on purpose it stayed at 1.7 MB, 207 MB at `-O0`.)
 4. ⬜ **`vec`** (D4, D14, D15). Done: `vec[T]` for any T, literals, indexing with a bounds check that
    stops the program with a trace, copy-on-write, `add` / `pop` / `add_front` / `pop_front` / `len`.
 5. ⬜ **`loop x in v`** (D5), with `loop i, x in v`.

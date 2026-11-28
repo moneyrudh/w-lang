@@ -7,7 +7,7 @@
 #include "user_types.h"
 
 // a str variable (or a pod with text) owns a copy of its value:
-//   char* W__s_v = W__str_copy(value);   W__Ball_p W__b_v = W__Ball_copy(value);
+//   char* W__s_v = W__str_copy(value);   W__Ball_p W__b_v = W__Ball_p_copy(value);
 static void generate_owned_declaration(FILE* output, ASTNode* node, int indent_level) {
     DataType type = node->data.var_declaration.type;
     const char* c_type = get_c_type_from_enum(type);
@@ -151,10 +151,10 @@ static void generate_log_values(FILE* output, ASTNode* value) {
 // is a printf argument, so a '%' in W text can't be read as a format directive
 // log with a pod among its values. Each value is worked out first, in order, into a local
 // (W__log0, W__log1, ...): a call in a later value can't print in the middle of the line. Then
-// plain values go through printf in runs, each pod through its print function (W__Ball_print),
+// plain values go through printf in runs, each pod through its print function (W__Ball_p_print),
 // with the same single spaces between values.
 //   { W__Ball_p W__log0 = W__make_f(4); int W__log1 = 7;
-//     W__Ball_print(W__log0); printf(" %d", W__log1); printf("\n"); }
+//     W__Ball_p_print(W__log0); printf(" %d", W__log1); printf("\n"); }
 static void generate_log_with_pods(FILE* output, ASTNode** args, int arg_count, int indent_level) {
     emit_indent(output, indent_level);
     fprintf(output, C_BLOCK_OPEN);
@@ -171,7 +171,7 @@ static void generate_log_with_pods(FILE* output, ASTNode** args, int arg_count, 
         if (is_user_type(args[i]->expr_type)) {
             if (i > 0) fprintf(output, C_PRINTF C_LPAREN C_STRING_QUOTE C_SPACE C_STRING_QUOTE C_RPAREN C_SEMICOLON " ");
             fprintf(output, C_POD_PRINT_FORMAT C_LPAREN C_LOG_VALUE C_RPAREN C_SEMICOLON_NL,
-                    user_type_name(args[i]->expr_type), i);
+                    user_type_c_name(args[i]->expr_type), i);
             i++;
             continue;
         }

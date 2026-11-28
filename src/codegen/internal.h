@@ -95,7 +95,7 @@ void generate_pod_default(FILE* output, DataType pod_type, bool in_global);
 // copy / free / set / temp for each pod with text (after emit_pod_types and the string runtime)
 void emit_pod_ownership(FILE* output, ASTNode* pods);
 void generate_field_access(FILE* output, ASTNode* node);
-// W__Ball_print(value)
+// W__Ball_p_print(value)
 void generate_pod_print(FILE* output, ASTNode* value);
 DataType pod_field_type(ASTNode* pod, const char* name);
 
@@ -109,11 +109,11 @@ bool program_uses_str(ASTNode* program);
 
 // str, or a pod with a str field (here or deeper): stored values are copies the variable owns
 bool type_owns_text(DataType type);
-// "W__str_copy(" / "W__Ball_copy(", "W__temp(" / "W__Ball_temp(", "W__str_set(&" / "W__Ball_set(&"
+// "W__str_copy(" / "W__Ball_p_copy(", "W__temp(" / "W__Ball_p_temp(", "W__str_set(&" / "W__Ball_p_set(&"
 void emit_copy_open(FILE* output, DataType type);
 void emit_temp_open(FILE* output, DataType type);
 void emit_set_open(FILE* output, DataType type);
-// free(name); / W__Ball_free(name);
+// free(name); / W__Ball_p_free(name);
 void emit_owned_free(FILE* output, DataType type, const char* name);
 // the value, or for NULL the type's empty value ("" or a pod with empty strs)
 void generate_owned_value(FILE* output, ASTNode* value, DataType type);

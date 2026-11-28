@@ -9,7 +9,7 @@
 //    copy to the caller as one of the caller's temporaries.
 //
 // A pod with a str field (here or in a pod inside it) owns text too, and is treated exactly like
-// a str (pods.c emits its W__Ball_copy / _free / _set / _temp): storing it makes a deep copy,
+// a str (pods.c emits its W__Ball_p_copy / _free / _set / _temp): storing it makes a deep copy,
 // its variable frees it, and a returned one is a temporary. Every other pod is a plain value.
 //
 // Memory stays flat in loops: nothing lives longer than its variable or statement.
@@ -92,7 +92,7 @@ static void emit_op_name(FILE* output, DataType type, const char* str_op, const 
     if (type == TYPE_STR) {
         fputs(str_op, output);
     } else {
-        fprintf(output, pod_format, user_type_name(type));
+        fprintf(output, pod_format, user_type_c_name(type));
     }
 }
 
@@ -135,8 +135,15 @@ bool expression_makes_temps(ASTNode* expr) {
                    expression_makes_temps(expr->data.binary_expr.right);
         case NODE_UNARY_EXPR:
             return expression_makes_temps(expr->data.unary_expr.operand);
-        case NODE_FIELD_ACCESS:
+        case NODE_FIELD_ACCESS: {
+            // a field of a global or ref pod is read in place; only a field with text is copied
+            ASTNode* root = expr;
+            while (root->type == NODE_FIELD_ACCESS) root = root->data.field_access.object;
+            if (root->type == NODE_VARIABLE && (root->data.variable.is_global || root->data.variable.is_ref)) {
+                return type_owns_text(expr->expr_type);
+            }
             return expression_makes_temps(expr->data.field_access.object);
+        }
         case NODE_FUNCTION_CALL:
             // a call's str (or text-owning pod) result is a temporary; a pod value isn't
             if (!expr->data.function_call.is_pod_literal && type_owns_text(expr->expr_type)) return true;

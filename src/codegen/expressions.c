@@ -73,7 +73,7 @@ void generate_variable(FILE* output, ASTNode* node) {
     // a global str is read through a temporary copy: a call in the same expression may replace
     // (and free) the global's text while this expression still uses it. So is a ref str, which
     // may be a global's slot (f(ref g)), or reached by a call through another ref
-    // (a pod with text the same way: W__Ball_temp(W__Ball_copy(W__g_v)))
+    // (a pod with text the same way: W__Ball_p_temp(W__Ball_p_copy(W__g_v)))
     bool is_ref = node->data.variable.is_ref;
     DataType type = node->expr_type;
     if ((node->data.variable.is_global || is_ref) && type_owns_text(type)) {
