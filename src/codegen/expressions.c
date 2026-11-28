@@ -73,18 +73,19 @@ void generate_variable(FILE* output, ASTNode* node) {
     // a global str is read through a temporary copy: a call in the same expression may replace
     // (and free) the global's text while this expression still uses it. So is a ref str, which
     // may be a global's slot (f(ref g)), or reached by a call through another ref
+    // (a pod with text the same way: W__Ball_temp(W__Ball_copy(W__g_v)))
     bool is_ref = node->data.variable.is_ref;
-    if ((node->data.variable.is_global || is_ref) && node->expr_type == TYPE_STR) {
-        fprintf(output, C_TEMP C_LPAREN C_STR_COPY C_LPAREN "%s" C_RPAREN C_RPAREN,
-                variable_c_name(node->data.variable.name, is_ref));
+    DataType type = node->expr_type;
+    if ((node->data.variable.is_global || is_ref) && type_owns_text(type)) {
+        emit_temp_open(output, type);
+        emit_copy_open(output, type);
+        fprintf(output, "%s" C_RPAREN C_RPAREN, variable_c_name(node->data.variable.name, is_ref));
         return;
     }
     fprintf(output, "%s", variable_c_name(node->data.variable.name, node->data.variable.is_ref));
 }
 
-// a `ref` argument's place, for its address: the variable itself (a global str too, not a
-// copy of it), then its fields
-static void generate_place(FILE* output, ASTNode* node) {
+void generate_place(FILE* output, ASTNode* node) {
     if (node->type == NODE_FIELD_ACCESS) {
         generate_place(output, node->data.field_access.object);
         fprintf(output, C_FIELD_SELECT, mangle_field(node->data.field_access.field));

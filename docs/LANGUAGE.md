@@ -97,11 +97,11 @@ fun w(): num
 
 | Feature | Status | Notes |
 |---|---|---|
-| `pod Name` with `field: type` lines | ✅ | Top level only (inside a function it's an error); at least one field. Fields are `num real chr bool` or another pod (`str` fields: roadmap 3.3). A pod can't contain itself |
+| `pod Name` with `field: type` lines | ✅ | Top level only (inside a function it's an error); at least one field. Fields are `num real chr bool str` or another pod. A pod can't contain itself |
 | Values: `Ball(pos: ..., speed: 3)` | ✅ | Every value names its field; left-out fields are zero; a value converts like an assignment (`num` → `real`) |
 | `b.x`, `b.pos.x`, `make().x` | ✅ | Reading fields of variables, calls and values |
 | `b.x = value` | ✅ | Assigning a field (of a field ...) of a variable |
-| Pods are values (D13) | ✅ | Assigning or passing a pod copies it; `dec b: Ball` with no value is all zero |
+| Pods are values (D13) | ✅ | Assigning or passing a pod copies it, its text too (D2): changing the copy never changes the original. `dec b: Ball` with no value is all zero, with `""` for its `str` fields (also for `str` fields a value leaves out) |
 | `log(pod)` | ✅ | Prints `Name(field: value, ...)` |
 | Operators on pods | ✅ | An error: use the fields. A pod can't be a condition either |
 | `ref` parameters | ✅ | A function changes the caller's pod through one (§6) |

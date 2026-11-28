@@ -8,6 +8,10 @@
 //  - ret copies a str result, frees the function's temporaries and variables, then hands the
 //    copy to the caller as one of the caller's temporaries.
 //
+// A pod with a str field (here or in a pod inside it) owns text too, and is treated exactly like
+// a str (pods.c emits its W__Ball_copy / _free / _set / _temp): storing it makes a deep copy,
+// its variable frees it, and a returned one is a temporary. Every other pod is a plain value.
+//
 // Memory stays flat in loops: nothing lives longer than its variable or statement.
 
 #include <stdio.h>
@@ -16,6 +20,7 @@
 
 #include "codegen/internal.h"
 #include "codegen/c_syntax.h"
+#include "language/type_registry.h"
 #include "user_types.h"
 
 // ==================== the runtime emitted into programs that use str ====================
@@ -75,6 +80,42 @@ static const char* const STRING_RUNTIME =
     "}\n"
     "// ---- end of W strings ----\n\n";
 
+// ==================== owned types: str, and pods that contain one ====================
+
+bool type_owns_text(DataType type) {
+    if (type == TYPE_STR) return true;
+    ASTNode* pod = is_user_type(type) ? user_type_pod(type) : NULL;
+    return pod && pod->data.pod.owns_text;
+}
+
+static void emit_op_name(FILE* output, DataType type, const char* str_op, const char* pod_format) {
+    if (type == TYPE_STR) {
+        fputs(str_op, output);
+    } else {
+        fprintf(output, pod_format, user_type_name(type));
+    }
+}
+
+void emit_copy_open(FILE* output, DataType type) {
+    emit_op_name(output, type, C_STR_COPY, C_POD_COPY_FORMAT);
+    fputs(C_LPAREN, output);
+}
+
+void emit_temp_open(FILE* output, DataType type) {
+    emit_op_name(output, type, C_TEMP, C_POD_TEMP_FORMAT);
+    fputs(C_LPAREN, output);
+}
+
+void emit_set_open(FILE* output, DataType type) {
+    emit_op_name(output, type, C_STR_SET, C_POD_SET_FORMAT);
+    fputs(C_LPAREN C_ADDRESS_OF, output);
+}
+
+void emit_owned_free(FILE* output, DataType type, const char* name) {
+    emit_op_name(output, type, C_FREE, C_POD_FREE_FORMAT);
+    fprintf(output, C_LPAREN "%s" C_RPAREN C_SEMICOLON_NL, name);
+}
+
 // ==================== finding what makes temporaries ====================
 
 static bool is_str_join(ASTNode* expr) {
@@ -86,8 +127,9 @@ bool expression_makes_temps(ASTNode* expr) {
     if (!expr) return false;
     switch (expr->type) {
         case NODE_VARIABLE:
-            // a global str, or a ref str (which may be a global's slot), is read through a copy
-            return (expr->data.variable.is_global || expr->data.variable.is_ref) && expr->expr_type == TYPE_STR;
+            // a global str, or a ref str (which may be a global's slot), is read through a copy;
+            // so is a pod that owns text
+            return (expr->data.variable.is_global || expr->data.variable.is_ref) && type_owns_text(expr->expr_type);
         case NODE_BINARY_EXPR:
             return is_str_join(expr) || expression_makes_temps(expr->data.binary_expr.left) ||
                    expression_makes_temps(expr->data.binary_expr.right);
@@ -96,7 +138,8 @@ bool expression_makes_temps(ASTNode* expr) {
         case NODE_FIELD_ACCESS:
             return expression_makes_temps(expr->data.field_access.object);
         case NODE_FUNCTION_CALL:
-            if (expr->expr_type == TYPE_STR) return true;
+            // a call's str (or text-owning pod) result is a temporary; a pod value isn't
+            if (!expr->data.function_call.is_pod_literal && type_owns_text(expr->expr_type)) return true;
             for (int i = 0; i < expr->data.function_call.arg_count; i++) {
                 if (expression_makes_temps(expr->data.function_call.args[i])) return true;
             }
@@ -235,6 +278,10 @@ static bool function_uses_str(ASTNode* function) {
 }
 
 bool program_uses_str(ASTNode* program) {
+    // a pod with a str field: its copy / free functions use the runtime
+    for (ASTNode* pod = program->data.program.pods; pod; pod = pod->next) {
+        if (pod->data.pod.owns_text) return true;
+    }
     for (ASTNode* g = program->data.program.globals; g; g = g->next) {
         if (g->data.var_declaration.type == TYPE_STR) return true;
     }
@@ -261,6 +308,7 @@ typedef struct {
 static struct {
     bool has_mark;          // the function declared W__fmark (it makes temps or returns a str)
     char** owned;           // mangled names of the str variables alive right now, innermost last
+    DataType* owned_types;  // each one's type: str, or a pod that owns text
     int owned_count, owned_capacity;
     int* scope_starts;      // where each open scope's variables begin in `owned`
     int scope_count, scope_capacity;
@@ -291,15 +339,17 @@ void strings_begin_function(FILE* output, ASTNode* function, int indent_level) {
         fprintf(output, C_SIZE_T " " C_FUNCTION_MARK C_ASSIGN C_TEMPS_MARK_CALL C_SEMICOLON_NL);
     }
 
-    // the function's own scope: its str parameters become copies it owns (a ref str stays the
-    // caller's: assigning it replaces the caller's text, and the caller frees it)
+    // the function's own scope: its str parameters (and pods with text) become copies it owns.
+    // A ref stays the caller's: assigning it replaces the caller's value, and the caller frees it
     strings_open_scope();
     for (Parameter* p = function->data.function.parameters; p; p = p->next) {
-        if (p->type != TYPE_STR || p->is_ref) continue;
+        if (!type_owns_text(p->type) || p->is_ref) continue;
         const char* name = mangle_identifier(p->name, false);
         emit_indent(output, indent_level);
-        fprintf(output, "%s" C_ASSIGN C_STR_COPY "(%s)" C_SEMICOLON_NL, name, name);
-        strings_own(name);
+        fprintf(output, "%s" C_ASSIGN, name);
+        emit_copy_open(output, p->type);
+        fprintf(output, "%s" C_RPAREN C_SEMICOLON_NL, name);
+        strings_own(name, p->type);
     }
 }
 
@@ -319,7 +369,7 @@ void strings_open_scope(void) {
 static void emit_frees_down_to(FILE* output, int indent_level, int first) {
     for (int i = fn.owned_count - 1; i >= first; i--) {
         emit_indent(output, indent_level);
-        fprintf(output, C_FREE "(%s)" C_SEMICOLON_NL, fn.owned[i]);
+        emit_owned_free(output, fn.owned_types[i], fn.owned[i]);
     }
 }
 
@@ -359,7 +409,7 @@ void strings_shadow(FILE* output, int indent_level, const char* mangled_name) {
     char alias[600];
     snprintf(alias, sizeof(alias), "%s_outer%d", mangled_name, ++fn.alias_counter);
     emit_indent(output, indent_level);
-    fprintf(output, "%s %s" C_ASSIGN "%s" C_SEMICOLON_NL, C_STR_TYPE, alias, mangled_name);
+    fprintf(output, "%s %s" C_ASSIGN "%s" C_SEMICOLON_NL, get_c_type_from_enum(fn.owned_types[outer]), alias, mangled_name);
     emit_indent(output, indent_level);
     fprintf(output, "(void)%s" C_SEMICOLON_NL, alias);   // only used if a ret / stop / skip leaves early
 
@@ -374,10 +424,13 @@ void strings_shadow(FILE* output, int indent_level, const char* mangled_name) {
     }
 }
 
-void strings_own(const char* mangled_name) {
+void strings_own(const char* mangled_name, DataType type) {
     if (fn.owned_count == fn.owned_capacity) {
+        int capacity = fn.owned_capacity;
         fn.owned = grow(fn.owned, &fn.owned_capacity, sizeof(char*));
+        fn.owned_types = grow(fn.owned_types, &capacity, sizeof(DataType));
     }
+    fn.owned_types[fn.owned_count] = type;
     char* copy = strdup(mangled_name);
     if (!copy) {
         fprintf(stderr, "Out of memory\n");
@@ -421,17 +474,25 @@ void strings_free_for_loop_jump(FILE* output, int indent_level) {
 
 // ==================== globals ====================
 
-// file scope: str globals start as NULL; main() gives them their first value
+// file scope: str globals (and pods with text) start empty; main() gives them their first value
 void strings_emit_global_inits(FILE* output, ASTNode* globals, int indent_level) {
     for (ASTNode* g = globals; g; g = g->next) {
-        if (g->data.var_declaration.type != TYPE_STR) continue;
+        DataType type = g->data.var_declaration.type;
+        if (!type_owns_text(type)) continue;
         emit_indent(output, indent_level);
-        fprintf(output, "%s" C_ASSIGN C_STR_COPY "(", mangle_identifier(g->data.var_declaration.name, false));
-        if (g->data.var_declaration.init_expr) {
-            generate(output, g->data.var_declaration.init_expr, 0);
-        } else {
-            fputs(C_EMPTY_STRING, output);
-        }
-        fprintf(output, ")" C_SEMICOLON_NL);
+        fprintf(output, "%s" C_ASSIGN, mangle_identifier(g->data.var_declaration.name, false));
+        emit_copy_open(output, type);
+        generate_owned_value(output, g->data.var_declaration.init_expr, type);
+        fprintf(output, C_RPAREN C_SEMICOLON_NL);
+    }
+}
+
+void generate_owned_value(FILE* output, ASTNode* value, DataType type) {
+    if (value) {
+        generate(output, value, 0);
+    } else if (type == TYPE_STR) {
+        fputs(C_EMPTY_STRING, output);
+    } else {
+        generate_pod_default(output, type, false);
     }
 }

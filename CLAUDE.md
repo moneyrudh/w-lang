@@ -39,8 +39,8 @@ Each stage is a folder under `src/`. Its public API is one header in `include/` 
   - `expressions.c`, `statements.c`, `functions.c`, `control_flow.c` — One file per kind of construct
   - `formatters.c` — Helpers for emitting C constructs (mangling, signatures, casts, operators, indentation)
   - `arithmetic.c` — The always-emitted runtime: call frames for traces (`W__push` / `W__pop` / `W__runtime_error`), checked `W__div` / `W__mod`, and the wrap-around forms of `num` arithmetic (D11). Every W function but `main()` takes the caller's line as a hidden first parameter (`int W__line`); every call passes it, and every way out of a function pops its frame
-  - `pods.c` — Pod structs (in dependency order), compound literals, field access, a print function per pod for `log`
-  - `strings.c` — String memory (D2): the small runtime emitted into programs that use `str`, and the bookkeeping for which `str` variables are alive, so blocks, `ret`, `stop` and `skip` free them. Any new statement that leaves a block early, or new place a `str` can be stored, must go through it
+  - `pods.c` — Pod structs (in dependency order), compound literals, field access, a print function per pod for `log`, and copy / free / set / temp functions for pods that own text (a `str` field, here or deeper)
+  - `strings.c` — String memory (D2): the small runtime emitted into programs that use `str`, and the bookkeeping for which `str` variables are alive, so blocks, `ret`, `stop` and `skip` free them. A pod that owns text is handled exactly like a `str` (`type_owns_text()`). Any new statement that leaves a block early, or new place a `str` can be stored, must go through it
   - `c_syntax.h` — `#define` constants for all C syntax strings (keywords, operators, punctuation, escapes)
 - `src/util/map.c` — Generic hashmap used internally by the registries
 - `src/runtime/` — Helpers for generated programs (not yet linked into them)

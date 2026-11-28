@@ -85,6 +85,89 @@ void emit_pod_printers(FILE* output, ASTNode* pods) {
     }
 }
 
+// ==================== pods that own text ====================
+
+// For a pod with a str field (here or deeper), the four operations a str has, field by field:
+//   W__Ball_p W__Ball_copy(W__Ball_p v) { v.W__name_m = W__str_copy(v.W__name_m); ...; return v; }
+//   void W__Ball_free(W__Ball_p v) { free(v.W__name_m); ... }
+//   void W__Ball_set(W__Ball_p* variable, W__Ball_p value) {   // copy first, as W__str_set
+//       W__Ball_p copy = W__Ball_copy(value); W__Ball_free(*variable); *variable = copy; }
+//   W__Ball_p W__Ball_temp(W__Ball_p v) { W__temp(v.W__name_m); ...; return v; }
+// Fields that own nothing are copied along with the struct.
+static void emit_function_head(FILE* output, ASTNode* pod, const char* result, const char* format,
+                               const char* params, bool prototype) {
+    const char* c_name = get_c_type_from_enum(pod->data.pod.type);
+    fprintf(output, "%s ", result);
+    fprintf(output, format, pod->data.pod.name);
+    fprintf(output, params, c_name, c_name);
+    fputs(prototype ? C_SEMICOLON_NL : C_LBRACE, output);
+}
+
+static void emit_pod_operations(FILE* output, ASTNode* pod, bool prototype) {
+    const char* c_name = get_c_type_from_enum(pod->data.pod.type);
+
+    emit_function_head(output, pod, c_name, C_POD_COPY_FORMAT, C_PRINT_PARAM, prototype);
+    if (!prototype) {
+        for (Parameter* f = pod->data.pod.fields; f; f = f->next) {
+            if (!type_owns_text(f->type)) continue;
+            char field[600];
+            snprintf(field, sizeof(field), C_PRINT_FIELD_OF_V, mangle_field(f->name));
+            emit_indent(output, 1);
+            fprintf(output, "%s" C_ASSIGN, field);
+            emit_copy_open(output, f->type);
+            fprintf(output, "%s" C_RPAREN C_SEMICOLON_NL, field);
+        }
+        emit_indent(output, 1);
+        fputs(C_RETURN_V C_RBRACE C_NEWLINE, output);
+    }
+
+    emit_function_head(output, pod, C_VOID, C_POD_FREE_FORMAT, C_PRINT_PARAM, prototype);
+    if (!prototype) {
+        for (Parameter* f = pod->data.pod.fields; f; f = f->next) {
+            if (!type_owns_text(f->type)) continue;
+            char field[600];
+            snprintf(field, sizeof(field), C_PRINT_FIELD_OF_V, mangle_field(f->name));
+            emit_indent(output, 1);
+            emit_owned_free(output, f->type, field);
+        }
+        fputs(C_RBRACE C_NEWLINE, output);
+    }
+
+    emit_function_head(output, pod, C_VOID, C_POD_SET_FORMAT, C_SET_PARAMS, prototype);
+    if (!prototype) {
+        emit_indent(output, 1);
+        fprintf(output, C_SET_COPY, c_name);
+        emit_copy_open(output, pod->data.pod.type);
+        fputs(C_SET_VALUE C_RPAREN C_SEMICOLON_NL, output);
+        emit_indent(output, 1);
+        emit_owned_free(output, pod->data.pod.type, C_SET_OLD_VALUE);
+        emit_indent(output, 1);
+        fputs(C_SET_STORE C_RBRACE C_NEWLINE, output);
+    }
+
+    emit_function_head(output, pod, c_name, C_POD_TEMP_FORMAT, C_PRINT_PARAM, prototype);
+    if (!prototype) {
+        for (Parameter* f = pod->data.pod.fields; f; f = f->next) {
+            if (!type_owns_text(f->type)) continue;
+            emit_indent(output, 1);
+            emit_temp_open(output, f->type);
+            fprintf(output, C_PRINT_FIELD_OF_V C_RPAREN C_SEMICOLON_NL, mangle_field(f->name));
+        }
+        emit_indent(output, 1);
+        fputs(C_RETURN_V C_RBRACE C_NEWLINE, output);
+    }
+}
+
+void emit_pod_ownership(FILE* output, ASTNode* pods) {
+    // prototypes first: a pod's functions call those of the pods inside it
+    for (ASTNode* pod = pods; pod; pod = pod->next) {
+        if (pod->data.pod.owns_text) emit_pod_operations(output, pod, true);
+    }
+    for (ASTNode* pod = pods; pod; pod = pod->next) {
+        if (pod->data.pod.owns_text) emit_pod_operations(output, pod, false);
+    }
+}
+
 void generate_pod_print(FILE* output, ASTNode* value) {
     fprintf(output, C_POD_PRINT_FORMAT C_LPAREN, user_type_name(value->expr_type));
     generate(output, value, 0);
@@ -93,30 +176,59 @@ void generate_pod_print(FILE* output, ASTNode* value) {
 
 // ==================== values ====================
 
+static bool is_given(ASTNode* call, const char* field) {
+    if (!call) return false;
+    for (int i = 0; i < call->data.function_call.arg_count; i++) {
+        if (strcmp(call->data.function_call.arg_names[i], field) == 0) return true;
+    }
+    return false;
+}
+
 // ((W__Ball_p){ .W__x_m = (float)1, ... }); in a global's value a plain { ... } initializer,
-// which C requires to be constant there
-void generate_pod_literal(FILE* output, ASTNode* call, bool in_global) {
-    DataType pod_type = call->expr_type;
+// which C requires to be constant there. Fields left out are zero, except text: a str is ""
+// (never NULL) and a pod with text is its own empty value. `call` NULL is the empty value.
+static void emit_pod_value(FILE* output, DataType pod_type, ASTNode* call, bool in_global) {
     ASTNode* pod = user_type_pod(pod_type);
-    int count = call->data.function_call.arg_count;
+    int count = call ? call->data.function_call.arg_count : 0;
 
     if (!in_global) {
         fprintf(output, C_LPAREN C_LPAREN "%s" C_RPAREN, get_c_type_from_enum(pod_type));   // ((W__Ball_p)
     }
     fputs(C_INIT_OPEN, output);
-    if (count == 0) {
-        fputs(C_ZERO, output);
-    }
+    bool first = true;
     for (int i = 0; i < count; i++) {
         const char* name = call->data.function_call.arg_names[i];
-        if (i > 0) fputs(C_COMMA, output);
+        if (!first) fputs(C_COMMA, output);
+        first = false;
         fprintf(output, C_FIELD_SELECT C_ASSIGN, mangle_field(name));
         generate_expression_with_cast(output, call->data.function_call.args[i], pod_field_type(pod, name));
+    }
+    for (Parameter* f = pod->data.pod.fields; f; f = f->next) {
+        if (!type_owns_text(f->type) || is_given(call, f->name)) continue;
+        if (!first) fputs(C_COMMA, output);
+        first = false;
+        fprintf(output, C_FIELD_SELECT C_ASSIGN, mangle_field(f->name));
+        if (f->type == TYPE_STR) {
+            fputs(C_EMPTY_STRING, output);
+        } else {
+            emit_pod_value(output, f->type, NULL, in_global);
+        }
+    }
+    if (first) {
+        fputs(C_ZERO, output);
     }
     fputs(C_INIT_CLOSE, output);
     if (!in_global) {
         fputs(C_RPAREN, output);
     }
+}
+
+void generate_pod_literal(FILE* output, ASTNode* call, bool in_global) {
+    emit_pod_value(output, call->expr_type, call, in_global);
+}
+
+void generate_pod_default(FILE* output, DataType pod_type, bool in_global) {
+    emit_pod_value(output, pod_type, NULL, in_global);
 }
 
 void generate_field_access(FILE* output, ASTNode* node) {

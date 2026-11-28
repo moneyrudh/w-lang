@@ -1,0 +1,20 @@
+empty => Player(name: , tag: Tag(label: , level: 0), score: 0)
+empty name is "" true => true
+partial => Player(name: , tag: Tag(label: , level: 0), score: 5)
+a bob red => bob red b carl reddish => carl reddish
+a carl b dan => carl dan
+a carl? reddish => carl? reddish
+made eve! 1 => eve! 1
+rename copy: eve! renamed => eve! renamed
+promoted ++ 2 => ++ 2
+field of a call ++ => ++
+field of a returned pod fay! => fay!
+logged => Player(name: gus!, tag: Tag(label: , level: 0), score: 1)
+global => Player(name: ada, tag: Tag(label: gold, level: 0), score: 0)
+crowned hal crown => hal crown
+global field jade => jade
+inner => inner
+outer looper => looper
+inner => inner
+outer looper => looper
+done 3 => 3

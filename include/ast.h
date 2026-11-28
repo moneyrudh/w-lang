@@ -33,6 +33,7 @@ typedef struct ASTNode {
             DataType type;              // the pod's type (user_types.h)
             Parameter* fields;          // name + type of each field, in order
             int field_count;
+            bool owns_text;             // set by the checker: a str field, here or in a pod inside it
         } pod;
         struct {
             struct ASTNode* object;

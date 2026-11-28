@@ -170,6 +170,7 @@ ASTNode* create_pod_node(char* name, DataType type, Parameter* fields, int field
     node->data.pod.type = type;
     node->data.pod.fields = fields;
     node->data.pod.field_count = field_count;
+    node->data.pod.owns_text = false;
     return node;
 }
 
