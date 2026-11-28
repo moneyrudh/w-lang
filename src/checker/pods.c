@@ -50,7 +50,9 @@ static void find_cycles(ASTNode* pod, PodVisit* visits) {
     int index = (int)pod->data.pod.type - TYPE_USER_BASE;
     visits[index].state = IN_PROGRESS;
     int deepest_field = 0;
+    bool owns_text = false;
     for (Parameter* f = pod->data.pod.fields; f; f = f->next) {
+        owns_text |= f->type == TYPE_STR;
         ASTNode* inner = is_user_type(f->type) ? user_type_pod(f->type) : NULL;
         if (!inner) continue;
         int inner_index = (int)inner->data.pod.type - TYPE_USER_BASE;
@@ -62,12 +64,14 @@ static void find_cycles(ASTNode* pod, PodVisit* visits) {
         } else if (inner_visit->state == NOT_VISITED) {
             find_cycles(inner, visits);
         }
-        if (inner_visit->state == DONE && inner_visit->depth > deepest_field) {
-            deepest_field = inner_visit->depth;
+        if (inner_visit->state == DONE) {
+            if (inner_visit->depth > deepest_field) deepest_field = inner_visit->depth;
+            owns_text |= inner->data.pod.owns_text;
         }
     }
     visits[index].state = DONE;
     visits[index].depth = deepest_field + 1;
+    pod->data.pod.owns_text = owns_text;
 }
 
 void declare_pods(ASTNode* pods) {
@@ -91,9 +95,6 @@ void declare_pods(ASTNode* pods) {
             }
             if (f->type == TYPE_ZIL) {
                 report_error(line, "Field '%s' can't be zil", f->name);
-                f->type = TYPE_ERROR;
-            } else if (f->type == TYPE_STR) {
-                report_error(line, "Field '%s': str fields in pods aren't supported yet (roadmap 3.3)", f->name);
                 f->type = TYPE_ERROR;
             } else {
                 check_type_known(&f->type, line);

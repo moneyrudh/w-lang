@@ -97,11 +97,11 @@ fun w(): num
 
 | Feature | Status | Notes |
 |---|---|---|
-| `pod Name` with `field: type` lines | ✅ | Top level only (inside a function it's an error); at least one field. Fields are `num real chr bool` or another pod (`str` fields: roadmap 3.3). A pod can't contain itself |
+| `pod Name` with `field: type` lines | ✅ | Top level only (inside a function it's an error); at least one field. Fields are `num real chr bool str` or another pod. A pod can't contain itself |
 | Values: `Ball(pos: ..., speed: 3)` | ✅ | Every value names its field; left-out fields are zero; a value converts like an assignment (`num` → `real`) |
 | `b.x`, `b.pos.x`, `make().x` | ✅ | Reading fields of variables, calls and values |
 | `b.x = value` | ✅ | Assigning a field (of a field ...) of a variable |
-| Pods are values (D13) | ✅ | Assigning or passing a pod copies it; `dec b: Ball` with no value is all zero |
+| Pods are values (D13) | ✅ | Assigning or passing a pod copies it, its text too (D2): changing the copy never changes the original. `dec b: Ball` with no value is all zero, with `""` for its `str` fields (also for `str` fields a value leaves out) |
 | `log(pod)` | ✅ | Prints `Name(field: value, ...)` |
 | Operators on pods | ✅ | An error: use the fields. A pod can't be a condition either |
 | `ref` parameters | ✅ | A function changes the caller's pod through one (§6) |
@@ -128,7 +128,7 @@ fun w(): num
 | Missing `ret` in non-`zil` function is an error | ✅ | Checked per path: every way through the body must end in `ret`. A `say` chain counts when it has an `else` and every branch returns; a `loop forever` (or `loop while true` / `loop until false`) counts when no `stop` leaves it, and the body still needs a `ret` somewhere; other `loop while` / `until` may run zero times, so they don't |
 | Calls as expressions and statements | ✅ | |
 | Argument count and types checked against the signature | ✅ | Arguments convert like assignments (e.g. `num` → `real`) |
-| `ref` parameters: `fun bounce(b: ref Ball)`, called `bounce(ref b)` | ✅ | D13, D16. The function changes the caller's variable (any type, `str` too). The call must say `ref`; it takes a variable or a field of one (`ref b.pos`), of exactly the parameter's type. A variable passed with `ref` can't be used elsewhere in the same statement (non-overlapping fields can). `ref` goes only before a parameter's type. Inside the function, a ref can be a global under another name (`f(ref g)`): a `str` ref is read through a copy, like a global, so that's safe; for other types, `log(a, bump_g())` may print `a` before or after the call changes it, as `log(g, bump_g())` already does |
+| `ref` parameters: `fun bounce(b: ref Ball)`, called `bounce(ref b)` | ✅ | D13, D16. The function changes the caller's variable (any type, `str` too). The call must say `ref`; it takes a variable or a field of one (`ref b.pos`), of exactly the parameter's type. A variable passed with `ref` can't be used elsewhere in the same statement (non-overlapping fields can). `ref` goes only before a parameter's type. Inside the function, a ref can be a global under another name (`f(ref g)`): a `str` ref (or a ref to a pod with text, for its text) is read through a copy, like a global, so that's safe; for other types, `log(a, bump_g())` may print `a` before or after the call changes it, as `log(g, bump_g())` already does |
 
 ## 7. Operators
 

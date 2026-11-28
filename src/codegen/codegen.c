@@ -32,15 +32,18 @@ static void generate_program(FILE* output, ASTNode* node, int indent_level) {
     }
     emit_pod_types(output, node->data.program.pods);
     emit_pod_printers(output, node->data.program.pods);
+    emit_pod_ownership(output, node->data.program.pods);
 
-    // emit global variables (a str global starts as NULL; main() copies its value in first)
+    // emit global variables (a str global, or a pod with text, starts empty; main() copies its
+    // value in first)
     set_program_globals(node->data.program.globals);
     set_in_global_value(true);
     if (node->data.program.globals) {
         for (ASTNode* global = node->data.program.globals; global; global = global->next) {
-            if (global->data.var_declaration.type == TYPE_STR) {
-                fprintf(output, "%s %s" C_ASSIGN C_NULL C_SEMICOLON_NL,
-                        get_c_type_from_enum(TYPE_STR), mangle_identifier(global->data.var_declaration.name, false));
+            DataType type = global->data.var_declaration.type;
+            if (type_owns_text(type)) {
+                fprintf(output, "%s %s" C_SEMICOLON_NL,   // zero: NULL strs
+                        get_c_type_from_enum(type), mangle_identifier(global->data.var_declaration.name, false));
             } else {
                 generate(output, global, 0);
             }

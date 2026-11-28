@@ -6,21 +6,19 @@
 #include "language/type_registry.h"
 #include "user_types.h"
 
-// a str variable owns a copy of its value: char* W__s_v = W__str_copy(value);
-static void generate_str_declaration(FILE* output, ASTNode* node, int indent_level) {
-    const char* c_type = get_c_type_from_enum(TYPE_STR);
+// a str variable (or a pod with text) owns a copy of its value:
+//   char* W__s_v = W__str_copy(value);   W__Ball_p W__b_v = W__Ball_p_copy(value);
+static void generate_owned_declaration(FILE* output, ASTNode* node, int indent_level) {
+    DataType type = node->data.var_declaration.type;
+    const char* c_type = get_c_type_from_enum(type);
     const char* name = node->data.var_declaration.name;
     ASTNode* init = node->data.var_declaration.init_expr;
     bool via_temp = node->data.var_declaration.shadows_outer && init;
 
     emit_indent(output, indent_level);
-    fprintf(output, "%s %s" C_ASSIGN C_STR_COPY C_LPAREN, c_type,
-            via_temp ? mangle_init_temp(name) : mangle_identifier(name, false));
-    if (init) {
-        generate(output, init, 0);
-    } else {
-        fputs(C_EMPTY_STRING, output);
-    }
+    fprintf(output, "%s %s" C_ASSIGN, c_type, via_temp ? mangle_init_temp(name) : mangle_identifier(name, false));
+    emit_copy_open(output, type);
+    generate_owned_value(output, init, type);
     fprintf(output, C_RPAREN C_SEMICOLON_NL);
 
     if (via_temp) {
@@ -28,7 +26,7 @@ static void generate_str_declaration(FILE* output, ASTNode* node, int indent_lev
         fprintf(output, "%s %s" C_ASSIGN, c_type, mangle_identifier(name, false));
         fprintf(output, "%s" C_SEMICOLON_NL, mangle_init_temp(name));
     }
-    strings_own(mangle_identifier(name, false));
+    strings_own(mangle_identifier(name, false), type);
 }
 
 void generate_var_declaration(FILE* output, ASTNode* node, int indent_level) {
@@ -41,8 +39,8 @@ void generate_var_declaration(FILE* output, ASTNode* node, int indent_level) {
         strings_shadow(output, indent_level, mangle_identifier(name, false));
     }
 
-    if (node->data.var_declaration.type == TYPE_STR) {
-        generate_str_declaration(output, node, indent_level);
+    if (type_owns_text(node->data.var_declaration.type)) {
+        generate_owned_declaration(output, node, indent_level);
         return;
     }
 
@@ -83,6 +81,15 @@ void generate_var_declaration(FILE* output, ASTNode* node, int indent_level) {
     fprintf(output, C_SEMICOLON_NL);
 }
 
+// the place assigned: a.b.c, or the variable ((*W__a_v) for a ref)
+static void emit_assignment_target(FILE* output, ASTNode* node) {
+    if (node->data.assignment.target_field) {
+        generate_place(output, node->data.assignment.target_field);
+    } else {
+        fputs(variable_c_name(node->data.assignment.target, node->data.assignment.target_is_ref), output);
+    }
+}
+
 void generate_assignment(FILE* output, ASTNode* node, int indent_level) {
     if (!node || node->type != NODE_ASSIGNMENT) return;
 
@@ -91,26 +98,19 @@ void generate_assignment(FILE* output, ASTNode* node, int indent_level) {
     DataType target_type = node->data.assignment.target_type;
     DataType value_type = node->data.assignment.value->expr_type;
 
-    // a str variable frees its old text: W__str_set(&W__s_v, value);
-    if (target_type == TYPE_STR) {
-        fprintf(output, C_STR_SET C_LPAREN C_ADDRESS_OF "%s" C_COMMA,
-                variable_c_name(node->data.assignment.target, node->data.assignment.target_is_ref));
+    // a str (or a pod with text) frees its old value: W__str_set(&W__s_v, value);
+    if (type_owns_text(target_type)) {
+        emit_set_open(output, target_type);
+        emit_assignment_target(output, node);
+        fprintf(output, C_COMMA);
         generate(output, node->data.assignment.value, 0);
         fprintf(output, C_RPAREN C_SEMICOLON_NL);
         return;
     }
 
-    // a.b.c = value assigns that field
-    if (node->data.assignment.target_field) {
-        generate(output, node->data.assignment.target_field, 0);
-        fprintf(output, C_ASSIGN);
-    } else {
-        fprintf(output, "%s" C_ASSIGN,
-                variable_c_name(node->data.assignment.target, node->data.assignment.target_is_ref));
-    }
-
+    emit_assignment_target(output, node);
+    fprintf(output, C_ASSIGN);
     generate_cast_if_needed(output, value_type, target_type);
-
     generate(output, node->data.assignment.value, 0);
     fprintf(output, C_SEMICOLON_NL);
 }
@@ -151,10 +151,10 @@ static void generate_log_values(FILE* output, ASTNode* value) {
 // is a printf argument, so a '%' in W text can't be read as a format directive
 // log with a pod among its values. Each value is worked out first, in order, into a local
 // (W__log0, W__log1, ...): a call in a later value can't print in the middle of the line. Then
-// plain values go through printf in runs, each pod through its print function (W__Ball_print),
+// plain values go through printf in runs, each pod through its print function (W__Ball_p_print),
 // with the same single spaces between values.
 //   { W__Ball_p W__log0 = W__make_f(4); int W__log1 = 7;
-//     W__Ball_print(W__log0); printf(" %d", W__log1); printf("\n"); }
+//     W__Ball_p_print(W__log0); printf(" %d", W__log1); printf("\n"); }
 static void generate_log_with_pods(FILE* output, ASTNode** args, int arg_count, int indent_level) {
     emit_indent(output, indent_level);
     fprintf(output, C_BLOCK_OPEN);
@@ -171,7 +171,7 @@ static void generate_log_with_pods(FILE* output, ASTNode** args, int arg_count, 
         if (is_user_type(args[i]->expr_type)) {
             if (i > 0) fprintf(output, C_PRINTF C_LPAREN C_STRING_QUOTE C_SPACE C_STRING_QUOTE C_RPAREN C_SEMICOLON " ");
             fprintf(output, C_POD_PRINT_FORMAT C_LPAREN C_LOG_VALUE C_RPAREN C_SEMICOLON_NL,
-                    user_type_name(args[i]->expr_type), i);
+                    user_type_c_name(args[i]->expr_type), i);
             i++;
             continue;
         }
@@ -242,8 +242,8 @@ void generate_return(FILE* output, ASTNode* node, int indent_level) {
     if (value) {
         emit_indent(output, indent_level + 1);
         fprintf(output, "%s " C_RETURN_VALUE C_ASSIGN, get_c_type_from_enum(return_type));
-        if (return_type == TYPE_STR) {
-            fprintf(output, C_STR_COPY C_LPAREN);
+        if (type_owns_text(return_type)) {
+            emit_copy_open(output, return_type);
             generate(output, value, 0);
             fprintf(output, C_RPAREN);
         } else {
@@ -259,8 +259,10 @@ void generate_return(FILE* output, ASTNode* node, int indent_level) {
         fprintf(output, C_RETURN_ZERO_NL);
     } else if (!value) {
         fprintf(output, C_RETURN C_SEMICOLON_NL);
-    } else if (return_type == TYPE_STR) {
-        fprintf(output, C_RETURN C_SPACE C_TEMP C_LPAREN C_RETURN_VALUE C_RPAREN C_SEMICOLON_NL);
+    } else if (type_owns_text(return_type)) {
+        fprintf(output, C_RETURN C_SPACE);
+        emit_temp_open(output, return_type);
+        fprintf(output, C_RETURN_VALUE C_RPAREN C_SEMICOLON_NL);
     } else {
         fprintf(output, C_RETURN C_SPACE C_RETURN_VALUE C_SEMICOLON_NL);
     }

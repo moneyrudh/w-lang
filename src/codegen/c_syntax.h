@@ -119,7 +119,20 @@
 #define C_NUM_DIV             "W__div"
 #define C_RETURN_ZERO_NL      "return 0;\n"   // a w() with no return type exits with 0
 #define C_TYPEDEF_STRUCT      "typedef struct "
-#define C_POD_PRINT_FORMAT    "W__%s_print"   // a pod's print function, for log
+// a pod's functions are named after its struct (W__Ball_p_print): every mangled W name ends in
+// _v / _f / _m / _p, so no pod's function can clash with the runtime's (W__temps_free, W__push)
+#define C_POD_PRINT_FORMAT    "%s_print"      // a pod's print function, for log
+// a pod that owns text (a str field, here or deeper) gets the same four operations as a str
+#define C_POD_COPY_FORMAT     "%s_copy"    // a deep copy: every str in it copied
+#define C_POD_FREE_FORMAT     "%s_free"      // frees every str in it
+#define C_POD_SET_FORMAT      "%s_set"         // copy the new value, free the old one, store
+#define C_POD_TEMP_FORMAT     "%s_temp"    // makes every str in it a temporary
+#define C_SET_PARAMS          "(%s* variable, %s value)"
+#define C_SET_COPY            "%s copy = "
+#define C_SET_OLD_VALUE       "*variable"
+#define C_SET_VALUE           "value"
+#define C_SET_STORE           "*variable = copy;\n"
+#define C_RETURN_V            "return v;\n"
 #define C_LOG_VALUE           "W__log%d"      // a log value worked out before printing
 #define C_FIELD_SELECT        ".%s"           // .W__x_m
 #define C_PRINT_PARAM         "(%s v)"        // a pod print function's parameter

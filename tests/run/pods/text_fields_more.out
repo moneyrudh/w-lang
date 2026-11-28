@@ -1,0 +1,10 @@
+empty global => Book(title: , memo: Memo(text: , page: 0))
+global atlas!! 2 => atlas!! 2
+about dune! => about dune!
+condition on a returned pod's field true => true
+ret from an inner block inner => inner
+deeper => deeper
+loop => loop
+deeper => deeper
+loop => loop
+stopped at 2 => 2 outer dune => dune

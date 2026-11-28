@@ -21,7 +21,10 @@ Implementation details (how the compiler does it) are not listed here.
   its own copy of its text (assigning frees the old text, the copy is freed when its block ends or a
   `ret` / `stop` / `skip` leaves it); joins and `str` results of calls are temporaries freed after their
   statement; a returned `str` is handed to the caller. The first version ("freed when the function
-  returns") would have grown without limit in a game's main loop, which never returns.
+  returns") would have grown without limit in a game's main loop, which never returns. Pods
+  (2026-11-28): a pod with a `str` field, here or in a pod inside it, is stored exactly like a `str`:
+  each pod variable owns a deep copy of its text, and a pod returned from a call is a temporary. A
+  `str` field left out of a pod value is `""`, never missing.
 - **D8. `str + num`** (2026-11-25): an error, with a hint to use `log("text", value)`; an explicit
   conversion function comes later. `str + str` joins strings.
 - **D9. `bool` in arithmetic** (2026-11-25): an error (`true + 1`, `n + flag`). `chr` arithmetic stays

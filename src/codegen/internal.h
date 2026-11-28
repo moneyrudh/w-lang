@@ -29,6 +29,10 @@ void generate_unary_expr(FILE* output, ASTNode* node, int indent_level);
 // as a statement when indent_level > 0, otherwise inline in an expression
 void generate_function_call(FILE* output, ASTNode* node, int indent_level);
 
+// a variable or a field chain of one, as a place to assign or take the address of: the
+// variable itself (a global str too, not the copy a read makes), then its fields
+void generate_place(FILE* output, ASTNode* node);
+
 // expr, cast to target_type when the types differ
 void generate_expression_with_cast(FILE* output, ASTNode* expr, DataType target_type);
 
@@ -86,8 +90,12 @@ void set_in_global_value(bool in_global);
 void emit_pod_types(FILE* output, ASTNode* pods);
 void emit_pod_printers(FILE* output, ASTNode* pods);
 void generate_pod_literal(FILE* output, ASTNode* call, bool in_global);
+// a pod's empty value: zero, with "" for every str in it (also for a dec without a value)
+void generate_pod_default(FILE* output, DataType pod_type, bool in_global);
+// copy / free / set / temp for each pod with text (after emit_pod_types and the string runtime)
+void emit_pod_ownership(FILE* output, ASTNode* pods);
 void generate_field_access(FILE* output, ASTNode* node);
-// W__Ball_print(value)
+// W__Ball_p_print(value)
 void generate_pod_print(FILE* output, ASTNode* value);
 DataType pod_field_type(ASTNode* pod, const char* name);
 
@@ -98,6 +106,17 @@ bool in_global_value_now(void);
 // Strings own their text; the generated C frees it (see the top of strings.c)
 
 bool program_uses_str(ASTNode* program);
+
+// str, or a pod with a str field (here or deeper): stored values are copies the variable owns
+bool type_owns_text(DataType type);
+// "W__str_copy(" / "W__Ball_p_copy(", "W__temp(" / "W__Ball_p_temp(", "W__str_set(&" / "W__Ball_p_set(&"
+void emit_copy_open(FILE* output, DataType type);
+void emit_temp_open(FILE* output, DataType type);
+void emit_set_open(FILE* output, DataType type);
+// free(name); / W__Ball_p_free(name);
+void emit_owned_free(FILE* output, DataType type, const char* name);
+// the value, or for NULL the type's empty value ("" or a pod with empty strs)
+void generate_owned_value(FILE* output, ASTNode* value, DataType type);
 void emit_string_runtime(FILE* output);
 
 // a join (a + b) or a call returning str somewhere in the expression / the statement's own expressions
@@ -113,7 +132,8 @@ void strings_open_scope(void);
 void strings_close_scope(FILE* output, int indent_level);
 // closes a scope whose end can't be reached (nothing is emitted)
 void strings_discard_scope(void);
-void strings_own(const char* mangled_name);
+// the variable (mangled name) owns a value of this type: freed when its scope ends
+void strings_own(const char* mangled_name, DataType type);
 // before declaring a str that shadows one this function owns: keep the outer one under an alias
 void strings_shadow(FILE* output, int indent_level, const char* mangled_name);
 
