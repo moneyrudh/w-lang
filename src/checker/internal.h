@@ -56,6 +56,8 @@ DataType check_index(ASTNode* node);
 DataType check_method_call(ASTNode* node);
 // a field of a vec: v.len
 DataType check_vec_field(ASTNode* node);
+// is this (already checked) node a vec's len? It can be read, not assigned or passed with ref
+bool is_vec_length(ASTNode* node);
 
 // ==================== refs.c ====================
 

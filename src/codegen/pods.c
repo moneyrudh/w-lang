@@ -232,15 +232,9 @@ void generate_pod_default(FILE* output, DataType pod_type, bool in_global) {
     emit_pod_value(output, pod_type, NULL, in_global);
 }
 
-// the variable a field chain starts from (b of b.pos.x), or NULL when it starts from a call or value
-static ASTNode* chain_root(ASTNode* node) {
-    while (node->type == NODE_FIELD_ACCESS) node = node->data.field_access.object;
-    return node->type == NODE_VARIABLE ? node : NULL;
-}
 
 void generate_field_access(FILE* output, ASTNode* node) {
-    ASTNode* root = chain_root(node);
-    bool in_place = root && (root->data.variable.is_global || root->data.variable.is_ref);
+    bool in_place = read_in_place(node);
 
     // v.len (of a global or ref vec, read where it is)
     if (is_vec_type(node->data.field_access.object->expr_type)) {
@@ -258,7 +252,7 @@ void generate_field_access(FILE* output, ASTNode* node) {
             emit_temp_open(output, type);
             emit_copy_open(output, type);
         }
-        generate_place(output, node);
+        generate_read_place(output, node);
         if (copy) fputs(C_RPAREN C_RPAREN, output);
         return;
     }

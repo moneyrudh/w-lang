@@ -225,9 +225,21 @@ void generate_vec_literal(FILE* output, ASTNode* node) {
     fputs(" }))", output);
 }
 
-// v[i]: W__vec3_t_at(v, i, line)
+// v[i]: W__vec3_t_at(v, i, line). An item of a global or ref vec is read where it is (copied
+// if it owns memory: a call in the expression may change the vec)
 void generate_index(FILE* output, ASTNode* node) {
     ASTNode* object = node->data.index.object;
+    if (read_in_place(node)) {
+        DataType type = node->expr_type;
+        bool copy = type_owns_memory(type);
+        if (copy) {
+            emit_temp_open(output, type);
+            emit_copy_open(output, type);
+        }
+        generate_read_place(output, node);
+        if (copy) fputs(C_RPAREN C_RPAREN, output);
+        return;
+    }
     fprintf(output, "%s_at(", user_type_c_name(object->expr_type));
     generate(output, object, 0);
     fputs(C_COMMA, output);
@@ -249,7 +261,7 @@ void generate_index_place(FILE* output, ASTNode* node) {
 void generate_vec_length(FILE* output, ASTNode* object, bool in_place) {
     fprintf(output, "%s_len(", user_type_c_name(object->expr_type));
     if (in_place) {
-        generate_place(output, object);
+        generate_read_place(output, object);
     } else {
         generate(output, object, 0);
     }
@@ -263,15 +275,32 @@ void generate_method_call(FILE* output, ASTNode* node, int indent_level) {
     DataType item = vec_element_type(object->expr_type);
     bool adds = node->data.method_call.arg_count == 1;
 
+    // adding to an item (g[0].add(f())): the value first, as for v[i] = value (it may grow g).
+    // add returns nothing, so it's always a statement
+    bool value_first = adds && place_has_item(object);
     if (indent_level > 0) emit_indent(output, indent_level);
+    if (value_first) {
+        fprintf(output, C_BLOCK_OPEN);
+        emit_indent(output, indent_level + 1);
+        fprintf(output, "%s " C_VALUE_FIRST C_ASSIGN, get_c_type_from_enum(item));
+        generate_expression_with_cast(output, node->data.method_call.args[0], item);
+        fprintf(output, C_SEMICOLON_NL);
+        emit_indent(output, indent_level + 1);
+    }
     fprintf(output, "%s_%s(" C_ADDRESS_OF C_LPAREN, user_type_c_name(object->expr_type), name);
     generate_place(output, object);
     fputs(C_RPAREN C_COMMA, output);
-    if (adds) {
+    if (value_first) {
+        fputs(C_VALUE_FIRST, output);
+    } else if (adds) {
         generate_expression_with_cast(output, node->data.method_call.args[0], item);
     } else {
         fprintf(output, "%d", node->location.line);
     }
     fputs(C_RPAREN, output);
     if (indent_level > 0) fputs(C_SEMICOLON_NL, output);
+    if (value_first) {
+        emit_indent(output, indent_level);
+        fprintf(output, C_RBRACE);
+    }
 }

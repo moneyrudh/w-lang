@@ -19,4 +19,5 @@ team => Team(name: reds, players: [Ball(name: ann, hp: 3), Ball(name: bo, hp: 6)
 names [ann, bo, cy] => [ann, bo, cy]
 copy zed, team ann => zed ann
 grid [[1, 2], [3, 4], []] 4 => [[1, 2], [3, 4], []] 4
+empty items take the others' type [[], [1]] => [[], [1]]
 scores [10, 20, 30] 60 => [10, 20, 30] 60

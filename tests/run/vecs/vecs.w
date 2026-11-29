@@ -116,6 +116,7 @@ fun w(): num
     grid[1].add(4)
     grid.add([])
     log("grid [[1, 2], [3, 4], []] 4 =>", grid, grid[1][1])
+    log("empty items take the others' type [[], [1]] =>", [[], [1]])
 
     -- a global
     add_score(30)

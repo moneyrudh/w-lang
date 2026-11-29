@@ -224,6 +224,10 @@ static void check_assignment(ASTNode* node) {
     ASTNode* field = node->data.assignment.target_field;
     if (field) {
         target_type = check_expression(field);
+        if (is_vec_length(field)) {
+            report_error(line, "A vec's len can't be assigned: it changes with add and pop");
+            target_type = TYPE_ERROR;
+        }
     }
     node->data.assignment.target_type = target_type;
 
@@ -266,10 +270,21 @@ void check_statement(ASTNode* node) {
             check_var_declaration(node);
             check_ref_uses_if_clean(errors_before, &node->data.var_declaration.init_expr, 1, line);
             break;
-        case NODE_ASSIGNMENT:
+        case NODE_ASSIGNMENT: {
             check_assignment(node);
-            check_ref_uses_if_clean(errors_before, &node->data.assignment.value, 1, line);
+            // a target through an item (v[i] = x) uses the vec, and its indexes are values of the
+            // statement: v[0] = v.pop() or v[i] = grow(ref v) would depend on C's order. (A target
+            // without items, `n = next(ref n)`, is only written once the value is known)
+            ASTNode* target = node->data.assignment.target_field;
+            ASTNode* roots[2] = { node->data.assignment.value, target };
+            bool through_item = false;
+            for (ASTNode* t = target; t && (t->type == NODE_FIELD_ACCESS || t->type == NODE_INDEX);
+                 t = t->type == NODE_INDEX ? t->data.index.object : t->data.field_access.object) {
+                through_item |= t->type == NODE_INDEX;
+            }
+            check_ref_uses_if_clean(errors_before, roots, through_item ? 2 : 1, line);
             break;
+        }
         case NODE_LOG:
             check_log(node);
             check_ref_uses_if_clean(errors_before, node->data.log.args, node->data.log.arg_count, line);

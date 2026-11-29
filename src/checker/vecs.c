@@ -51,14 +51,34 @@ DataType check_vec_literal(ASTNode* node, DataType expected) {
     DataType types[count];
     DataType element = TYPE_INFER;
     bool ok = true;
+    // an empty [] item takes its type from the others ([[1], []]): checked after them
+    bool empty_items = false;
     for (int i = 0; i < count; i++) {
+        bool empty = items[i] && items[i]->type == NODE_VEC_LITERAL && items[i]->data.vec_literal.count == 0;
+        if (empty) {
+            types[i] = TYPE_INFER;
+            empty_items = true;
+            continue;
+        }
         types[i] = check_expression_expecting(items[i], TYPE_INFER);
         if (types[i] == TYPE_ERROR) ok = false;
         if (types[i] == TYPE_ZIL) {
             report_error(line, "Item %d of the vec is zil: the call returns nothing", i + 1);
             ok = false;
         }
-        if (i == 0 || (!compare_types(element, types[i]) && compare_types(types[i], element))) element = types[i];
+        if (element == TYPE_INFER || (!compare_types(element, types[i]) && compare_types(types[i], element))) {
+            element = types[i];
+        }
+    }
+    if (ok && empty_items) {
+        if (element == TYPE_INFER) {   // only empty items: nothing gives a type
+            report_error(line, "An empty [] has no item type: give it one where it goes (dec v: vec[num] = [])");
+            return TYPE_ERROR;
+        }
+        for (int i = 0; i < count; i++) {
+            if (types[i] == TYPE_INFER) types[i] = check_expression_expecting(items[i], element);
+            if (types[i] == TYPE_ERROR) ok = false;
+        }
     }
     if (!ok) return TYPE_ERROR;
     for (int i = 0; i < count; i++) {
@@ -84,6 +104,11 @@ DataType check_index(ASTNode* node) {
         report_error(line, "A vec's index must be a num, got %s", get_wlang_type_from_enum(index));
     }
     return vec_element_type(object);
+}
+
+bool is_vec_length(ASTNode* node) {
+    return node && node->type == NODE_FIELD_ACCESS && is_vec_type(node->data.field_access.object->expr_type) &&
+           strcmp(node->data.field_access.field, "len") == 0;
 }
 
 DataType check_vec_field(ASTNode* node) {

@@ -6,6 +6,7 @@
 #include "codegen/c_syntax.h"
 #include "language/operators.h"
 #include "language/type_registry.h"
+#include "user_types.h"
 
 // while emitting globals' values: those are C constants, so no helper calls
 static bool in_global_value = false;
@@ -83,6 +84,39 @@ void generate_variable(FILE* output, ASTNode* node) {
         return;
     }
     fprintf(output, "%s", variable_c_name(node->data.variable.name, node->data.variable.is_ref));
+}
+
+static ASTNode* inner_of(ASTNode* node) {
+    return node->type == NODE_FIELD_ACCESS ? node->data.field_access.object : node->data.index.object;
+}
+
+bool read_in_place(ASTNode* node) {
+    while (node && (node->type == NODE_FIELD_ACCESS || node->type == NODE_INDEX)) node = inner_of(node);
+    return node && node->type == NODE_VARIABLE && (node->data.variable.is_global || node->data.variable.is_ref);
+}
+
+void generate_read_place(FILE* output, ASTNode* node) {
+    if (node->type == NODE_INDEX) {
+        ASTNode* object = node->data.index.object;
+        fprintf(output, "%s_at(", user_type_c_name(object->expr_type));
+        generate_read_place(output, object);
+        fputs(C_COMMA, output);
+        generate(output, node->data.index.index, 0);
+        fprintf(output, C_COMMA "%d" C_RPAREN, node->location.line);
+    } else if (node->type == NODE_FIELD_ACCESS) {
+        generate_read_place(output, node->data.field_access.object);
+        fprintf(output, C_FIELD_SELECT, mangle_field(node->data.field_access.field));
+    } else {
+        fprintf(output, "%s", variable_c_name(node->data.variable.name, node->data.variable.is_ref));
+    }
+}
+
+bool place_has_item(ASTNode* node) {
+    for (; node; node = node->type == NODE_FIELD_ACCESS ? node->data.field_access.object : node->data.index.object) {
+        if (node->type == NODE_INDEX) return true;
+        if (node->type != NODE_FIELD_ACCESS) return false;
+    }
+    return false;
 }
 
 void generate_place(FILE* output, ASTNode* node) {

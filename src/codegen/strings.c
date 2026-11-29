@@ -152,7 +152,19 @@ bool expression_makes_temps(ASTNode* expr) {
             if (expr->data.vec_literal.count > 0) return true;   // a new vec, a temporary
             return false;
         case NODE_INDEX:
-            return expression_makes_temps(expr->data.index.object) || expression_makes_temps(expr->data.index.index);
+        case NODE_FIELD_ACCESS: {
+            // a field or item of a global or ref is read in place; only one that owns memory is
+            // copied. Otherwise the object's own reads count (a global read through a copy)
+            bool in_place = read_in_place(expr);
+            if (in_place && type_owns_memory(expr->expr_type)) return true;
+            for (ASTNode* p = expr; p->type == NODE_FIELD_ACCESS || p->type == NODE_INDEX;
+                 p = p->type == NODE_INDEX ? p->data.index.object : p->data.field_access.object) {
+                if (p->type == NODE_INDEX && expression_makes_temps(p->data.index.index)) return true;
+                if (!in_place && p->type == NODE_FIELD_ACCESS && expression_makes_temps(p->data.field_access.object)) return true;
+                if (!in_place && p->type == NODE_INDEX && expression_makes_temps(p->data.index.object)) return true;
+            }
+            return false;
+        }
         case NODE_METHOD_CALL: {
             // pop hands over an owned item as a temporary
             DataType item = vec_element_type(expr->data.method_call.object->expr_type);
@@ -161,15 +173,6 @@ bool expression_makes_temps(ASTNode* expr) {
                 if (expression_makes_temps(expr->data.method_call.args[i])) return true;
             }
             return expression_makes_temps(expr->data.method_call.object);
-        }
-        case NODE_FIELD_ACCESS: {
-            // a field of a global or ref pod is read in place; only a field with text is copied
-            ASTNode* root = expr;
-            while (root->type == NODE_FIELD_ACCESS) root = root->data.field_access.object;
-            if (root->type == NODE_VARIABLE && (root->data.variable.is_global || root->data.variable.is_ref)) {
-                return type_owns_memory(expr->expr_type);
-            }
-            return expression_makes_temps(expr->data.field_access.object);
         }
         case NODE_FUNCTION_CALL:
             // a call's str (or text-owning pod) result is a temporary; a pod value isn't

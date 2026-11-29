@@ -33,6 +33,17 @@ void generate_function_call(FILE* output, ASTNode* node, int indent_level);
 // variable itself (a global str too, not the copy a read makes), then its fields
 void generate_place(FILE* output, ASTNode* node);
 
+// does a place go through a vec's item (v[i], b.items[i].x)? Finding the item takes its address,
+// so a value going into it is worked out first: the value may change the vec
+bool place_has_item(ASTNode* node);
+
+// A read of a global's or ref's field or item (g.x, g.items[i]): read where it is, not through a
+// copy of the whole global (only text or a vec read out is copied, by the caller). read_in_place
+// says whether the chain starts at a global or ref; generate_read_place emits it, never changing
+// anything (an item is read with _at, not _at_mut)
+bool read_in_place(ASTNode* node);
+void generate_read_place(FILE* output, ASTNode* node);
+
 // expr, cast to target_type when the types differ
 void generate_expression_with_cast(FILE* output, ASTNode* expr, DataType target_type);
 

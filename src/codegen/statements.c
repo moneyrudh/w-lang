@@ -93,26 +93,48 @@ static void emit_assignment_target(FILE* output, ASTNode* node) {
 void generate_assignment(FILE* output, ASTNode* node, int indent_level) {
     if (!node || node->type != NODE_ASSIGNMENT) return;
 
-    emit_indent(output, indent_level);
-
     DataType target_type = node->data.assignment.target_type;
-    DataType value_type = node->data.assignment.value->expr_type;
+    ASTNode* value = node->data.assignment.value;
 
-    // a str (or a pod with text) frees its old value: W__str_set(&W__s_v, value);
-    if (type_owns_memory(target_type)) {
+    // v[i] = value: the value first (it may grow the vec, moving its items), then the item
+    //   { T W__value = value; W__str_set(&(*W__vec0_t_at_mut(&W__v_v, i, line)), W__value); }
+    ASTNode* target = node->data.assignment.target_field;
+    bool value_first = target && place_has_item(target);
+    if (value_first) {
+        emit_indent(output, indent_level);
+        fprintf(output, C_BLOCK_OPEN);
+        indent_level++;
+        emit_indent(output, indent_level);
+        fprintf(output, "%s " C_VALUE_FIRST C_ASSIGN, get_c_type_from_enum(target_type));
+        generate_expression_with_cast(output, value, target_type);
+        fprintf(output, C_SEMICOLON_NL);
+    }
+
+    emit_indent(output, indent_level);
+    // a str (or a pod with text, a vec) frees its old value: W__str_set(&W__s_v, value);
+    bool owned = type_owns_memory(target_type);
+    if (owned) {
         emit_set_open(output, target_type);
         emit_assignment_target(output, node);
         fprintf(output, C_COMMA);
-        generate(output, node->data.assignment.value, 0);
-        fprintf(output, C_RPAREN C_SEMICOLON_NL);
-        return;
+    } else {
+        emit_assignment_target(output, node);
+        fprintf(output, C_ASSIGN);
     }
+    if (value_first) {
+        fputs(C_VALUE_FIRST, output);
+    } else if (owned) {
+        generate(output, value, 0);
+    } else {
+        generate_expression_with_cast(output, value, target_type);
+    }
+    fprintf(output, owned ? C_RPAREN C_SEMICOLON_NL : C_SEMICOLON_NL);
 
-    emit_assignment_target(output, node);
-    fprintf(output, C_ASSIGN);
-    generate_cast_if_needed(output, value_type, target_type);
-    generate(output, node->data.assignment.value, 0);
-    fprintf(output, C_SEMICOLON_NL);
+    if (value_first) {
+        indent_level--;
+        emit_indent(output, indent_level);
+        fprintf(output, C_RBRACE);
+    }
 }
 
 // a str + str inside log is printed as its pieces side by side ("%s%s"), so it needs no

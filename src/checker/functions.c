@@ -224,7 +224,9 @@ DataType check_call(ASTNode* node) {
             if (is_ref) {
                 // the function changes it in place: a variable (or a field of one), of exactly its type
                 ASTNode* arg = node->data.function_call.args[i];
-                if (!ref_root(arg) && is_place(arg)) {
+                if (is_vec_length(arg)) {
+                    report_error(line, "Argument %d of '%s': a vec's len can't be passed with ref", i + 1, name);
+                } else if (!ref_root(arg) && is_place(arg)) {
                     report_error(line, "Argument %d of '%s': an item of a vec can't be passed with ref (pass the vec)",
                                  i + 1, name);
                 } else if (!ref_root(arg)) {
