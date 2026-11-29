@@ -14,6 +14,7 @@
 #include <string.h>
 
 #include "driver.h"
+#include "util/json.h"
 #include "ast.h"
 #include "diagnostics.h"
 #include "names.h"
@@ -26,60 +27,8 @@ static const char* current_module = NULL;   // (the analyzed file's own names: a
 
 // ==================== JSON ====================
 
-// how many bytes the UTF-8 character at c takes, or 0 if it isn't valid UTF-8 (RFC 3629: no
-// overlong forms, no surrogates, nothing past U+10FFFF)
-static int utf8_length(const unsigned char* c) {
-    if (c[0] < 0x80) return 1;
-    int length;
-    unsigned char low = 0x80, high = 0xBF;   // the second byte's range
-    if (c[0] >= 0xC2 && c[0] <= 0xDF) {
-        length = 2;
-    } else if (c[0] >= 0xE0 && c[0] <= 0xEF) {
-        length = 3;
-        if (c[0] == 0xE0) low = 0xA0;    // overlong
-        if (c[0] == 0xED) high = 0x9F;   // surrogates
-    } else if (c[0] >= 0xF0 && c[0] <= 0xF4) {
-        length = 4;
-        if (c[0] == 0xF0) low = 0x90;    // overlong
-        if (c[0] == 0xF4) high = 0x8F;   // past U+10FFFF
-    } else {
-        return 0;
-    }
-    if (c[1] < low || c[1] > high) return 0;
-    for (int i = 2; i < length; i++) {
-        if ((c[i] & 0xC0) != 0x80) return 0;
-    }
-    return length;
-}
-
-// a JSON string. JSON is UTF-8, so a byte that isn't (a file can have any) becomes U+FFFD
 static void json_string(const char* text) {
-    fputc('"', out);
-    for (const unsigned char* c = (const unsigned char*)text; *c;) {
-        int length = utf8_length(c);
-        if (length == 0) {
-            fputs("\\ufffd", out);
-            c++;
-            continue;
-        }
-        if (length > 1) {   // one valid UTF-8 character, as it is
-            for (int i = 0; i < length; i++) fputc(c[i], out);
-            c += length;
-            continue;
-        }
-        switch (*c) {
-            case '"':  fputs("\\\"", out); break;
-            case '\\': fputs("\\\\", out); break;
-            case '\n': fputs("\\n", out); break;
-            case '\r': fputs("\\r", out); break;
-            case '\t': fputs("\\t", out); break;
-            default:
-                if (*c < 0x20 || *c == 0x7F) fprintf(out, "\\u%04x", *c);
-                else fputc(*c, out);
-        }
-        c++;
-    }
-    fputc('"', out);
+    json_write_string(out, text);
 }
 
 // ==================== what to show ====================
@@ -433,7 +382,10 @@ int ide_info(const char* path, FILE* source_in, FILE* output) {
     if (!buffer) return 1;
     char chunk[4096];
     size_t got;
-    while ((got = fread(chunk, 1, sizeof(chunk), source_in)) > 0) fwrite(chunk, 1, got, buffer);
+    while ((got = fread(chunk, 1, sizeof(chunk), source_in)) > 0) {
+        fwrite(chunk, 1, got, buffer);
+        if (got < sizeof(chunk)) break;   // the end (or an error): no more reads
+    }
     fclose(buffer);
 
     out = output;

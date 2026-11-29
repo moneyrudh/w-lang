@@ -271,11 +271,27 @@ double json_get_number(const JsonValue* object, const char* key, double fallback
     return v && v->type == JSON_NUMBER ? v->number : fallback;
 }
 
-// how many bytes the UTF-8 character at c takes, or 0 if it isn't valid UTF-8
+// how many bytes the UTF-8 character at c takes, or 0 if it isn't valid UTF-8 (RFC 3629: no
+// overlong forms, no surrogates, nothing past U+10FFFF)
 static int utf8_length(const unsigned char* c) {
-    int length = c[0] < 0x80 ? 1 : (c[0] & 0xE0) == 0xC0 ? 2 : (c[0] & 0xF0) == 0xE0 ? 3 : (c[0] & 0xF8) == 0xF0 ? 4 : 0;
-    if (length == 2 && c[0] < 0xC2) return 0;   // overlong
-    for (int i = 1; i < length; i++) {
+    if (c[0] < 0x80) return 1;
+    int length;
+    unsigned char low = 0x80, high = 0xBF;   // the second byte's range
+    if (c[0] >= 0xC2 && c[0] <= 0xDF) {
+        length = 2;
+    } else if (c[0] >= 0xE0 && c[0] <= 0xEF) {
+        length = 3;
+        if (c[0] == 0xE0) low = 0xA0;    // overlong
+        if (c[0] == 0xED) high = 0x9F;   // surrogates
+    } else if (c[0] >= 0xF0 && c[0] <= 0xF4) {
+        length = 4;
+        if (c[0] == 0xF0) low = 0x90;    // overlong
+        if (c[0] == 0xF4) high = 0x8F;   // past U+10FFFF
+    } else {
+        return 0;
+    }
+    if (c[1] < low || c[1] > high) return 0;
+    for (int i = 2; i < length; i++) {
         if ((c[i] & 0xC0) != 0x80) return 0;
     }
     return length;

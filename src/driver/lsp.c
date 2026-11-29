@@ -412,7 +412,10 @@ static char* text_of(const char* path) {
     if (t) {
         char chunk[8192];
         size_t got;
-        while ((got = fread(chunk, 1, sizeof(chunk), f)) > 0) fwrite(chunk, 1, got, t);
+        while ((got = fread(chunk, 1, sizeof(chunk), f)) > 0) {
+            fwrite(chunk, 1, got, t);
+            if (got < sizeof(chunk)) break;   // the end (or an error): no more reads
+        }
         fclose(t);
     }
     fclose(f);
