@@ -49,8 +49,9 @@ static bool is_directory(const char* path) {
 }
 
 char* standard_library_dir(void) {
+    // (absolute: a helper's #include is resolved from the generated C's folder)
     const char* override = getenv("WLANG_STDLIB");
-    if (override && *override) return strdup(override);
+    if (override && *override) return realpath(override, NULL);
 
     char* exe = executable_path();
     if (!exe) return NULL;
@@ -213,8 +214,6 @@ bool compile_c(const char* cc, const char* c_path, const char* exe_path, const L
     // The generated C itself has no warnings, so with ext funs every warning is an error
     bool has_ext = libraries && libraries->has_ext_functions;
     if (has_ext) add_arg(&args, "-Werror");
-    // standard modules' C helpers (stdlib/raylib.c), compiled with the program
-    for (int i = 0; libraries && i < libraries->c_source_count; i++) add_arg(&args, libraries->c_sources[i]);
     // ext lib: what pkg-config says (Homebrew's libraries are outside the default paths), else -lname
     for (int i = 0; libraries && i < libraries->count; i++) {
         if (!add_pkg_config_flags(&args, libraries->names[i])) {

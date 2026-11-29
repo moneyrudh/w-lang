@@ -62,39 +62,59 @@ static const char* std_module_path(const char* id) {
     return NULL;
 }
 
-// `use written` from a file in `folder`: the file next to it if there is one, else the standard
-// library's (its id is just `written`, so every file using it means the same module)
+// a standard module's id (0std.raylib, 0std.sub.x), its file in the standard library
+static char* register_std_module(const char* id) {
+    if (!stdlib_dir) return NULL;
+    const char* rest = id + strlen(STD_MODULE_PREFIX) + 1;   // after "0std."
+    char* file = module_file(rest);
+    char* path = join3(stdlib_dir, "/", file);
+    free(file);
+    if (!file_exists(path)) {
+        free(path);
+        return NULL;
+    }
+    if (std_module_path(id)) {
+        free(path);
+        return name_qualified(NULL, id);
+    }
+    struct StdModule* grown = realloc(std_modules, sizeof(struct StdModule) * (size_t)(std_count + 1));
+    if (!grown) {
+        fprintf(stderr, "Out of memory\n");
+        exit(1);
+    }
+    std_modules = grown;
+    std_modules[std_count].id = name_qualified(NULL, id);
+    std_modules[std_count].path = path;
+    diagnostics_set_module_file(id, path);   // its errors show where it really is
+    std_count++;
+    return name_qualified(NULL, id);
+}
+
+// `use written` from a file in `folder`. In the program's files: the file next to it if there is
+// one, else the standard library's (0std.written: every file using it means the same module, and
+// no file of the program's can have that id). In a standard module: only the standard library,
+// so the program's files can't replace what it uses
 static char* resolve_module(const char* folder, const char* written) {
+    if (is_std_module(folder)) {
+        char* id = name_qualified(folder, written);
+        char* found = register_std_module(id);
+        free(found);
+        return id;
+    }
     char* local = name_qualified(folder, written);
     char* local_file = module_file(local);
     char* local_path = join3(main_folder, "", local_file);
     bool here = file_exists(local_path);
     free(local_file);
     free(local_path);
-    if (here || !stdlib_dir) return local;
+    if (here) return local;
 
-    char* file = module_file(written);
-    char* path = join3(stdlib_dir, "/", file);
-    free(file);
-    if (!file_exists(path)) {
-        free(path);
-        return local;
-    }
+    char* std_id = name_qualified(STD_MODULE_PREFIX, written);
+    char* found = register_std_module(std_id);
+    free(std_id);
+    if (!found) return local;
     free(local);
-    if (!std_module_path(written)) {
-        struct StdModule* grown = realloc(std_modules, sizeof(struct StdModule) * (size_t)(std_count + 1));
-        if (!grown) {
-            fprintf(stderr, "Out of memory\n");
-            exit(1);
-        }
-        std_modules = grown;
-        std_modules[std_count].id = name_qualified(NULL, written);
-        std_modules[std_count].path = path;
-        std_count++;
-    } else {
-        free(path);
-    }
-    return name_qualified(NULL, written);
+    return found;
 }
 
 // a standard module's C helper: NAME.c next to NAME.w
@@ -198,7 +218,12 @@ static void load_modules(ASTNode* program, const char* input_path) {
         FILE* input = fopen(path, "r");
         if (!input) {
             diagnostics_set_module(use->from);
-            report_error(use->line, "No module '%s': there's no file %s", use->written, file);
+            if (stdlib_dir || is_std_module(use->module)) {
+                report_error(use->line, "No module '%s': there's no file %s", use->written, file);
+            } else {
+                report_error(use->line, "No module '%s': there's no file %s (and wlang's standard library "
+                             "wasn't found next to it)", use->written, file);
+            }
             free(path);
             free(file);
             continue;
@@ -232,10 +257,6 @@ void libraries_free(Libraries* libraries) {
     free(libraries->names);
     libraries->names = NULL;
     libraries->count = 0;
-    for (int i = 0; i < libraries->c_source_count; i++) free(libraries->c_sources[i]);
-    free(libraries->c_sources);
-    libraries->c_sources = NULL;
-    libraries->c_source_count = 0;
 }
 
 // each library once
@@ -286,7 +307,9 @@ bool transpile(const char* input_path, FILE* output, Libraries* libraries) {
     }
     diagnostics_set_module(NULL);
     if (ast && error_count() == 0 && output) {
+        codegen_set_c_includes(c_sources, c_source_count);
         generate_code(output, ast);
+        codegen_set_c_includes(NULL, 0);
     }
 
     if (!ast && error_count() == 0) {
@@ -297,13 +320,7 @@ bool transpile(const char* input_path, FILE* output, Libraries* libraries) {
         libraries->names = NULL;
         libraries->count = 0;
         libraries->has_ext_functions = false;
-        libraries->c_sources = NULL;
-        libraries->c_source_count = 0;
         if (ok) {
-            libraries->c_sources = c_sources;   // handed over
-            libraries->c_source_count = c_source_count;
-            c_sources = NULL;
-            c_source_count = 0;
             collect_libraries(ast, libraries);
             for (ASTNode* f = ast->data.program.functions; f; f = f->next) {
                 libraries->has_ext_functions |= f->data.function.c_name != NULL;

@@ -11,8 +11,6 @@ typedef struct {
     char** names;
     int count;
     bool has_ext_functions;   // an `ext fun`: C must agree with how it's declared
-    char** c_sources;         // C files compiled with the program (a standard module's NAME.c)
-    int c_source_count;
 } Libraries;
 
 void libraries_free(Libraries* libraries);

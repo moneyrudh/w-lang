@@ -109,9 +109,11 @@ install: $(TARGET)
 	install -m 755 $(TARGET) $(DESTDIR)$(BINDIR)/wlang
 	install -m 644 $(STDLIB_FILES) $(DESTDIR)$(STDLIBDIR)
 
+# removes only what install put there (and its folders, if that leaves them empty)
 uninstall:
 	rm -f $(DESTDIR)$(BINDIR)/wlang
-	rm -rf $(DESTDIR)$(PREFIX)/share/wlang
+	rm -f $(addprefix $(DESTDIR)$(STDLIBDIR)/,$(notdir $(STDLIB_FILES)))
+	-rmdir $(DESTDIR)$(STDLIBDIR) $(DESTDIR)$(PREFIX)/share/wlang 2>/dev/null
 
 clean:
 	rm -rf $(BUILD)

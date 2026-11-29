@@ -51,7 +51,11 @@ fun w(): num
 
 `use name` looks for `name.w` next to the file using it, then in the standard library, which ships with
 `wlang` (`share/wlang/lib` next to the binary when installed, `stdlib/` in the repo; `$WLANG_STDLIB`
-overrides it). A standard module can come with a C file of the same name, compiled with the program.
+overrides it). A file next to the program's files wins over a standard module of the same name, and
+the two stay separate modules. A standard module's own `use` lines look only in the standard library,
+so a program's files can't replace what it uses. A standard module can come with a C file of the same
+name, compiled in one file with the program's C, so C checks it against its `ext fun`s. Errors in a
+standard module name its real path.
 
 **`raylib`** (✅, needs raylib: `brew install raylib`): a window, drawing, keys and time.
 
