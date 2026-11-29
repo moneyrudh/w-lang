@@ -13,6 +13,7 @@
 #include "lexer/internal.h"
 
 int token_line = 1;
+int token_column = 0;
 
 // indentation of each open block, outermost (0) first. It grows as needed: how deep blocks
 // may nest is the parser's limit (MAX_STATEMENT_DEPTH), reported there once
@@ -36,6 +37,7 @@ static bool pending_indent = false;
 static bool has_buffered = false;
 static int buffered_token = 0;
 static int buffered_line = 0;
+static int buffered_column = 0;
 static bool line_has_code = false;
 
 static void schedule_indentation(int indent, int line) {
@@ -79,13 +81,16 @@ int yylex(void) {
     }
 
     int tok;
+    token_column = 0;   // (INDENT, DEDENT, NEWLINE: none)
     if (has_buffered) {
         has_buffered = false;
         tok = buffered_token;
         token_line = buffered_line;
+        token_column = buffered_column;
     } else {
         tok = raw_yylex();
         token_line = yylineno;
+        token_column = raw_token_column;
     }
 
     if (tok == NEWLINE) {
@@ -99,6 +104,7 @@ int yylex(void) {
         has_buffered = true;
         buffered_token = tok;
         buffered_line = yylineno;
+        buffered_column = raw_token_column;
         schedule_indentation(tok == 0 ? 0 : line_indent, buffered_line);
 
         // nothing on this line yet (start of file): no NEWLINE to report
@@ -138,4 +144,6 @@ void layout_cleanup(void) {
     pending_dedents = 0;
     pending_indent = has_buffered = line_has_code = false;
     token_line = 1;
+    token_column = 0;
+    buffered_column = 0;
 }

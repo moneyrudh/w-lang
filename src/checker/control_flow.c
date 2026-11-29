@@ -51,11 +51,11 @@ static void check_loop_each(ASTNode* node) {
     node->data.loop_statement.item_type = item_type;
 
     push_scope();
-    if (index) declare_variable(index, TYPE_NUM);
+    if (index) declare_variable(index, TYPE_NUM, node->data.loop_statement.index_loc);
     if (index && strcmp(index, item) == 0) {
         report_error(line, "The loop's index and item need different names ('%s')", item);
     } else {
-        declare_variable(item, item_type);
+        declare_variable(item, item_type, node->data.loop_statement.item_loc);
     }
     // the body shares the loop names' scope (as a function's body shares its parameters'):
     // a dec in the body can't reuse them

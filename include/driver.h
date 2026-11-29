@@ -4,6 +4,8 @@
 #include <stdio.h>
 #include <stdbool.h>
 
+#include "ast.h"
+
 // ==================== pipeline.c ====================
 
 // the C libraries a program links with (its files' `ext lib` lines)
@@ -20,6 +22,21 @@ void libraries_free(Libraries* libraries);
 // NULL, it's filled with the libraries to link (free them with libraries_free).
 // Call at most once per process: the lexer and diagnostics keep global state.
 bool transpile(const char* input_path, FILE* output, Libraries* libraries);
+
+// for the editor: checks path (its text read from source, so what isn't saved counts), without a
+// w() required and without generating C, then calls inspect with the checked program. Errors
+// go wherever diagnostics are set to go. Call at most once per process
+bool analyze(const char* path, const char* source, size_t length, void (*inspect)(ASTNode* program, void* data),
+             void* data);
+
+// a module's file (NULL: the main file), during analyze's inspect. malloc'd
+char* module_source_path(const char* module);
+
+// ==================== ide.c ====================
+
+// wlang ide-info: what an editor needs about the file at path (its text read from source_in),
+// as JSON on output. Returns the exit code
+int ide_info(const char* path, FILE* source_in, FILE* output);
 
 // ==================== toolchain.c ====================
 

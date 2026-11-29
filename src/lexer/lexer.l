@@ -95,11 +95,24 @@
     static int held_indent = 0;
     static bool at_held_line_start = false;   // the current token is the first after a held newline
 
-    #define YY_USER_ACTION  at_held_line_start = newline_held; newline_held = false;
+    // columns, for the editor (hover, go-to-definition): where the token flex just matched starts
+    // (1-based, in bytes), and where the next one will
+    int raw_token_column = 1;
+    static int next_column = 1;
+
+    static void track_column(void) {
+        raw_token_column = next_column;
+        for (int i = 0; i < yyleng; i++) {
+            next_column = yytext[i] == '\n' ? 1 : next_column + 1;
+        }
+    }
+
+    #define YY_USER_ACTION  at_held_line_start = newline_held; newline_held = false; track_column();
 
     #define STATEMENT_KEYWORD(tok)                                  \
         if (at_held_line_start && bracket_depth > 0) {              \
             found_unclosed_bracket();                               \
+            next_column = raw_token_column;   /* scanned again */   \
             yyless(0);                                              \
             return newline_token(held_has_tab, held_indent);        \
         }                                                           \
@@ -310,6 +323,7 @@ bool lexer_unclosed_bracket(char* symbol, int* line) {
 
 void lexer_cleanup(void) {
     layout_cleanup();
+    raw_token_column = next_column = 1;
     bracket_depth = 0;
     unclosed_symbol = 0;
     free(token_text);

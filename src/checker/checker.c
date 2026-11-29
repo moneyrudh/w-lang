@@ -31,6 +31,12 @@ static void check_entry_point(ASTNode* entry) {
     }
 }
 
+static bool entry_point_required = true;
+
+void checker_require_entry_point(bool required) {
+    entry_point_required = required;
+}
+
 void check_program(ASTNode* program) {
     ASTNode* functions = program->data.program.functions;
 
@@ -52,7 +58,7 @@ void check_program(ASTNode* program) {
     ASTNode* entry = find_entry_point(functions);
     if (entry) {
         check_entry_point(entry);
-    } else {
+    } else if (entry_point_required) {
         report_error(0, "Entry point function 'w()' not defined");
     }
 

@@ -221,6 +221,12 @@ int main(int argc, char** argv) {
         return 0;
     }
 
+    // for editors (used by the language server): `wlang ide-info file.w < text`
+    if (strcmp(argv[1], "ide-info") == 0) {
+        if (argc != 3) return usage_error("%s", "ide-info takes one .w file (its text on stdin)");
+        return ide_info(argv[2], stdin, stdout);
+    }
+
     Options opts;
     int status = parse_args(argc, argv, &opts);
     if (status != 0) {

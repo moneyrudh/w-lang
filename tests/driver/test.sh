@@ -385,6 +385,72 @@ expect_stderr "Check that each ext fun is declared as C has it"
 rm -f prog.w
 finish
 
+# ==================== the editor: ide-info ====================
+
+begin "ide-info: hovers, definitions (here and in a module), errors, unsaved text, a module alone"
+mkdir -p lib
+printf 'pod Circle\n    r: real\n\nfun area(c: Circle): real\n    ret 3 * c.r * c.r\n' > lib/shapes.w
+# on disk: an older version; the editor's text comes on stdin
+printf 'fun w()\n    log(1)\n' > prog.w
+printf 'use lib.shapes\n\nfun grow(n: ref num)\n    n = n + 1\n\nfun w()\n    dec c := shapes.Circle(r: 2)\n    dec total := 0\n    grow(ref total)\n    log(shapes.area(c), c.r, nope)\n' > edited.w
+verdict=$("$WLANG" ide-info prog.w < edited.w | python3 -c '
+import json, sys, os
+d = json.load(sys.stdin)
+def at(line, col):
+    for s in d["symbols"]:
+        if s["line"] == line and s["column"] <= col < s["column"] + s["length"]:
+            return s
+problems = []
+def expect(ok, what):
+    if not ok: problems.append(what)
+s = at(9, 5);   expect(s and s["hover"] == "fun grow(n: ref num)" and s["definition"]["line"] == 3, "call to grow: %r" % s)
+s = at(9, 14);  expect(s and s["hover"] == "total: num" and s["definition"]["line"] == 8, "total: %r" % s)
+s = at(4, 5);   expect(s and s["hover"] == "n: ref num" and s["definition"]["line"] == 3, "n inside grow: %r" % s)
+s = at(10, 14); expect(s and s["hover"].startswith("fun shapes.area(c: shapes.Circle): real")
+                       and s["definition"]["file"].endswith("lib/shapes.w") and s["definition"]["line"] == 4, "shapes.area: %r" % s)
+s = at(10, 27); expect(s and s["hover"] == "r: real" and s["definition"]["file"].endswith("lib/shapes.w"), "field r: %r" % s)
+s = at(7, 14);  expect(s and s["hover"].startswith("pod shapes.Circle"), "shapes.Circle value: %r" % s)
+expect([x["message"] for x in d["diagnostics"]] == ["Undefined variable: '"'"'nope'"'"'"], "diagnostics: %r" % d["diagnostics"])
+expect(all(x["line"] == 10 and x["file"].endswith("prog.w") for x in d["diagnostics"]), "diagnostic place: %r" % d["diagnostics"])
+print("; ".join(problems) or "ok")
+')
+[ "$verdict" = "ok" ] || problem "$verdict"
+# a module's file on its own: no w() needed, and nothing to report
+[ "$("$WLANG" ide-info lib/shapes.w < lib/shapes.w | python3 -c 'import json,sys; print(len(json.load(sys.stdin)["diagnostics"]))')" = 0 ] || problem "a module alone has diagnostics"
+# too many errors: still JSON, with them
+printf 'fun w()\n    log(a)\n    log(b)\n    log(c)\n    log(d)\n    log(e)\n    log(f)\n' > many.w
+[ "$("$WLANG" ide-info many.w < many.w | python3 -c 'import json,sys; print(len(json.load(sys.stdin)["diagnostics"]) >= 5)')" = True ] || problem "too many errors: not JSON"
+# bytes that aren't UTF-8 (a file can have any), the sneaky ones too (surrogates, overlongs, past
+# U+10FFFF): still JSON, and strictly UTF-8
+printf 'fun w()\n    log("\xf5\xac")\n    \xfd \xed\xa0\x80 \xe0\x80\x80 \xf0\x80\x80\x80 \xf4\x90\x80\x80\n' > bytes.w
+"$WLANG" ide-info bytes.w < bytes.w | python3 -c 'import json,sys; json.loads(sys.stdin.buffer.read().decode("utf-8"))' 2>/dev/null || problem "bytes that aren't UTF-8: not strict UTF-8 JSON"
+# a NUL byte is text too: the same error check gives; an empty buffer is an empty file
+printf 'fun w()\n    log("a\000b")\n' > nul.w
+"$WLANG" ide-info nul.w < nul.w | grep -q "Unexpected byte 0x00 in text" || problem "a NUL byte: not the error check gives"
+: > empty.w
+[ "$("$WLANG" ide-info empty.w < empty.w 2>&1 | python3 -c 'import json,sys; print(json.load(sys.stdin)["diagnostics"])')" = "[]" ] || problem "an empty buffer"
+# a module calling its own w(), checked on its own: nothing to report
+printf 'fun w(): num\n    ret 1\n\nfun twice(): num\n    ret w() * 2\n' > mod.w
+[ "$("$WLANG" ide-info mod.w < mod.w | python3 -c 'import json,sys; print(json.load(sys.stdin)["diagnostics"])')" = "[]" ] || problem "a module calling its w()"
+# util . speed: the span covers what's written; no hover says "unknown"
+mkdir -p lib && printf 'dec speed := 3\n' > lib/util.w
+printf 'use lib.util\n\nfun w()\n    log(util . speed)\n' > spaced.w
+"$WLANG" ide-info spaced.w < spaced.w | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+spans = [(s["line"], s["column"], s["length"]) for s in d["symbols"] if s["hover"].startswith("util.speed")]
+assert spans == [(4, 9, 12)], spans
+' 2>/dev/null || problem "util . speed: the span"
+# mid-typing (a syntax error: the checker hasn't run), no hover says "unknown"
+printf 'fun w()\n    dec x := 1\n    dec y := (\n' > typing.w
+"$WLANG" ide-info typing.w < typing.w | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+assert any(s["hover"] == "x" for s in d["symbols"]) and not any("unknown" in s["hover"] for s in d["symbols"]), d["symbols"]
+' 2>/dev/null || problem "an unknown hover mid-typing"
+rm -rf lib prog.w edited.w many.w bytes.w nul.w empty.w mod.w spaced.w typing.w
+finish
+
 # ==================== the website ====================
 
 begin "every complete W program on the website (site/) checks, and runs where it can"

@@ -28,6 +28,7 @@ static Parameter* parse_parameter_list(int* param_count) {
 
         char* param_name = strdup(yylval.string);
         int param_line = token_line;
+        int param_column = token_column;
         eat(IDENTIFIER);
         if (is_module_name(param_name)) {
             char error_msg[160];
@@ -43,13 +44,14 @@ static Parameter* parse_parameter_list(int* param_count) {
         }
         eat(COLON);
 
-        Parameter* param = malloc(sizeof(Parameter));
+        Parameter* param = calloc(1, sizeof(Parameter));
         if (!param) {
             fprintf(stderr, "Out of memory\n");
             exit(1);
         }
         param->name = param_name;
         param->line = param_line;
+        param->column = param_column;
         // `b: ref Ball`: the function can change the caller's variable
         param->is_ref = token == REF;
         if (param->is_ref) eat(REF);
@@ -105,6 +107,7 @@ static ASTNode* parse_function_or_ext(bool is_ext) {
         return NULL;
     }
 
+    SourceLocation name_loc = current_location();
     char* name = strdup(yylval.string);
     eat(token);   // w or identifier
     eat(LPAREN);
@@ -137,6 +140,7 @@ static ASTNode* parse_function_or_ext(bool is_ext) {
     if (is_ext) {
         expect_end_of_statement();
         ASTNode* function = create_function_node(return_type, name, parameters, param_count, NULL, loc);
+        function->data.function.name_loc = name_loc;
         function->data.function.c_name = strdup(name);
         if (!function->data.function.c_name) {
             fprintf(stderr, "Out of memory\n");
@@ -145,7 +149,9 @@ static ASTNode* parse_function_or_ext(bool is_ext) {
         return function;
     }
     ASTNode* body = parse_block();
-    return create_function_node(return_type, name, parameters, param_count, body, loc);
+    ASTNode* function = create_function_node(return_type, name, parameters, param_count, body, loc);
+    function->data.function.name_loc = name_loc;
+    return function;
 }
 
 // ==================== calls ====================

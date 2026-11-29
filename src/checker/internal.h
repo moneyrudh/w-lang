@@ -24,6 +24,8 @@ typedef struct Symbol {
     DataType type;
     bool is_global;      // declared at the top level (outside every function)
     bool is_ref;         // a ref parameter: the caller's variable
+    SourceLocation decl; // where it's declared (for the editor) ...
+    const char* module;  // ... in which module (interned; NULL: the main file)
     struct Symbol* next;
 } Symbol;
 
@@ -39,7 +41,7 @@ void push_scope(void);
 void pop_scope(void);
 
 // false if the name is already declared in the innermost scope (outer ones may be shadowed)
-bool declare_variable(const char* name, DataType type);
+bool declare_variable(const char* name, DataType type, SourceLocation where);
 Symbol* lookup_variable(const char* name);
 
 // checking what `declared_name` (a function, global or pod) belongs to: the file errors are

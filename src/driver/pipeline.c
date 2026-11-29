@@ -278,12 +278,41 @@ static void collect_libraries(ASTNode* program, Libraries* libraries) {
     }
 }
 
-bool transpile(const char* input_path, FILE* output, Libraries* libraries) {
-    FILE* input = fopen(input_path, "r");
+// the file of a module (NULL: the main file), as a path: a standard module's, or the main
+// file's folder plus its id's path. malloc'd. Only while a run's tables are alive
+static const char* current_main_path = NULL;
+
+char* module_source_path(const char* module) {
+    if (!module) {
+        char* path = realpath(current_main_path, NULL);
+        if (path || current_main_path[0] == '/') return path ? path : strdup(current_main_path);
+        char folder[PATH_MAX];   // not on disk yet (a new file): its path from here
+        return getcwd(folder, sizeof(folder)) ? join3(folder, "/", current_main_path) : strdup(current_main_path);
+    }
+    const char* std_path = std_module_path(module);
+    if (std_path) return name_qualified(NULL, std_path);
+    char* file = module_file(module);
+    char* relative = join3(main_folder, "", file);
+    free(file);
+    char* absolute = realpath(relative, NULL);
+    if (!absolute) return relative;
+    free(relative);
+    return absolute;
+}
+
+// one run: the main file (from input, or from source when it's not NULL), its modules, the
+// checker; then C into output (NULL: none), or the checked program to inspect
+static bool run(const char* input_path, const char* source, size_t source_length, FILE* output,
+                Libraries* libraries, void (*inspect)(ASTNode* program, void* data), void* data) {
+    // the editor's text, all of it (a NUL byte is text too); an empty one is an empty file
+    FILE* input = !source ? fopen(input_path, "r")
+                : source_length == 0 ? fopen("/dev/null", "r")
+                : fmemopen((void*)source, source_length, "r");
     if (!input) {
         fprintf(stderr, "wlang: can't open '%s': %s\n", input_path, strerror(errno));
         return false;
     }
+    current_main_path = input_path;
 
     type_registry_init();
     token_registry_init();
@@ -306,13 +335,16 @@ bool transpile(const char* input_path, FILE* output, Libraries* libraries) {
         check_program(ast);
     }
     diagnostics_set_module(NULL);
+    if (ast && inspect) {
+        inspect(ast, data);
+    }
     if (ast && error_count() == 0 && output) {
         codegen_set_c_includes(c_sources, c_source_count);
         generate_code(output, ast);
         codegen_set_c_includes(NULL, 0);
     }
 
-    if (!ast && error_count() == 0) {
+    if (!ast && error_count() == 0 && !inspect) {
         fprintf(stderr, "Failed to parse program.\n");
     }
     bool ok = ast && error_count() == 0;
@@ -333,10 +365,25 @@ bool transpile(const char* input_path, FILE* output, Libraries* libraries) {
     parser_set_module(NULL);
     diagnostics_cleanup();
     forget_module_paths();
+    names_cleanup();
+    current_main_path = NULL;
 
     token_registry_cleanup();
     type_registry_cleanup();
     user_types_cleanup();
 
+    return ok;
+}
+
+bool transpile(const char* input_path, FILE* output, Libraries* libraries) {
+    return run(input_path, NULL, 0, output, libraries, NULL, NULL);
+}
+
+bool analyze(const char* path, const char* source, size_t length, void (*inspect)(ASTNode* program, void* data),
+             void* data) {
+    checker_require_entry_point(false);
+    parser_allow_w_calls(true);   // a module's file, checked on its own, may call its w()
+    bool ok = run(path, source, length, NULL, NULL, inspect, data);
+    parser_allow_w_calls(false);
     return ok;
 }

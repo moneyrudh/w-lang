@@ -171,7 +171,8 @@ void check_function(ASTNode* function) {
         if (param->type == TYPE_ZIL) {
             report_error(line, "Parameter '%s' can't be zil", param->name);
         }
-        if (!declare_variable(param->name, param->type)) {
+        SourceLocation where = { param->line, param->column, NULL };
+        if (!declare_variable(param->name, param->type, where)) {
             report_error(line, "Duplicate parameter name");
         } else {
             lookup_variable(param->name)->is_ref = param->is_ref;
@@ -246,6 +247,7 @@ DataType check_call(ASTNode* node) {
         if (refs) {
             report_error(line, "'ref' is for a function's ref parameters, not a pod's values");
         }
+        node->data.function_call.callee = pod;
         return check_pod_literal(node, pod);
     }
 
@@ -273,6 +275,7 @@ DataType check_call(ASTNode* node) {
 
     ASTNode* function = symbol->function;
     node->data.function_call.ext_name = function->data.function.c_name;   // NULL for a W function
+    node->data.function_call.callee = function;
     int param_count = function->data.function.param_count;
     if (arg_count != param_count) {
         report_error(line, "Function '%s' takes %d argument%s, got %d",

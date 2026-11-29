@@ -34,9 +34,10 @@ static DataType parse_vec_type(void) {
 DataType parse_type_specifier(void) {
     // a name is a type the program defines (a pod); the checker makes sure one exists
     if (token == IDENTIFIER) {
+        SourceLocation start = current_location();
         char* name = strdup(yylval.string);
         eat(IDENTIFIER);
-        name = in_this_module(take_qualified(name));   // shapes.Circle; a module's own Circle
+        name = in_this_module(take_qualified(name, start));   // shapes.Circle; a module's own Circle
         DataType type = user_type_named(name);
         free(name);
         return type;
@@ -61,6 +62,12 @@ DataType parse_type_specifier(void) {
 // ==================== variables ====================
 
 // dec name: type [= expr]   or   dec name := expr (the type is the value's)
+// where a declaration's name is written, for the editor
+static ASTNode* with_name_loc(SourceLocation name_loc, ASTNode* declaration) {
+    declaration->data.var_declaration.name_loc = name_loc;
+    return declaration;
+}
+
 ASTNode* parse_variable_declaration(void) {
     SourceLocation loc = current_location();
     eat(DEC);
@@ -70,6 +77,7 @@ ASTNode* parse_variable_declaration(void) {
         skip_rest_of_line();
         return NULL;
     }
+    SourceLocation name_loc = current_location();
     char* name = strdup(yylval.string);
     eat(IDENTIFIER);
     if (is_module_name(name)) {
@@ -82,7 +90,7 @@ ASTNode* parse_variable_declaration(void) {
         eat(INFER_ASSIGN);
         ASTNode* init_expr = parse_expression();
         expect_end_of_statement();
-        ASTNode* node = create_var_declaration_node(name, TYPE_INFER, init_expr, loc);
+        ASTNode* node = with_name_loc(name_loc, create_var_declaration_node(name, TYPE_INFER, init_expr, loc));
         free(name);
         return node;
     }
@@ -112,7 +120,7 @@ ASTNode* parse_variable_declaration(void) {
 
     expect_end_of_statement();
 
-    ASTNode* node = create_var_declaration_node(name, type, init_expr, loc);
+    ASTNode* node = with_name_loc(name_loc, create_var_declaration_node(name, type, init_expr, loc));
     free(name);
     return node;
 }
@@ -139,6 +147,7 @@ ASTNode* parse_pod(void) {
         skip_indented_block();   // its fields, unreported: they'd only cascade
         return NULL;
     }
+    SourceLocation name_loc = current_location();
     char* name = in_this_module(strdup(yylval.string));
     DataType type = user_type_named(name);
     eat(IDENTIFIER);
@@ -177,6 +186,7 @@ ASTNode* parse_pod(void) {
         }
         char* field_name = strdup(yylval.string);
         int field_line = token_line;
+        int field_column = token_column;
         eat(IDENTIFIER);
         if (!eat(COLON)) {
             free(field_name);
@@ -191,10 +201,11 @@ ASTNode* parse_pod(void) {
         }
         expect_end_of_statement();
 
-        Parameter* field = malloc(sizeof(Parameter));
+        Parameter* field = calloc(1, sizeof(Parameter));
         field->name = field_name;
         field->type = field_type;
         field->line = field_line;
+        field->column = field_column;
         field->is_ref = false;
         field->next = NULL;
         if (tail) tail->next = field; else head = field;
@@ -203,7 +214,9 @@ ASTNode* parse_pod(void) {
     }
     if (token == DEDENT) eat(DEDENT);
 
-    return create_pod_node(name, type, head, count, loc);
+    ASTNode* pod = create_pod_node(name, type, head, count, loc);
+    pod->data.pod.name_loc = name_loc;
+    return pod;
 }
 
 // ==================== log ====================

@@ -16,6 +16,8 @@ static DataType check_variable(ASTNode* node) {
     }
     node->data.variable.is_global = symbol->is_global;
     node->data.variable.is_ref = symbol->is_ref;
+    node->data.variable.decl = symbol->decl;
+    node->data.variable.decl_module = symbol->module;
     // a module's global by its plain name (`speed` in lib/util.w): codegen needs its real name
     if (strcmp(symbol->name, node->data.variable.name) != 0) {
         free(node->data.variable.name);

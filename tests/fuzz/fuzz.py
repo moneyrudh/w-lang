@@ -16,6 +16,7 @@ Usage: tests/fuzz/fuzz.py [--wlang PATH] [--runs N] [--seed S] [--out DIR]
 import argparse
 import os
 import random
+import json
 import subprocess
 import sys
 import tempfile
@@ -156,6 +157,21 @@ def main() -> int:
                 detail = result.stderr.decode(errors="replace")
             except subprocess.TimeoutExpired:
                 problem, detail = f"no answer after {args.timeout}s", ""
+
+            # the editor's view of the same text (wlang ide-info, what the language server runs):
+            # it must not crash on anything, and must always answer with JSON
+            if not problem:
+                try:
+                    info = subprocess.run([args.wlang, "ide-info", str(src)], input=data, capture_output=True,
+                                          timeout=args.timeout, env=env)
+                    if info.returncode != 0:
+                        problem, detail = f"ide-info exit code {info.returncode}", info.stderr.decode(errors="replace")
+                    else:
+                        json.loads(info.stdout.decode("utf-8"))   # strict: JSON is UTF-8
+                except subprocess.TimeoutExpired:
+                    problem, detail = f"ide-info: no answer after {args.timeout}s", ""
+                except ValueError as e:   # (UnicodeDecodeError too)
+                    problem, detail = f"ide-info: not JSON ({e})", info.stdout.decode(errors="replace")[-400:]
 
             if problem:
                 failures += 1

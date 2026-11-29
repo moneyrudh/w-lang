@@ -30,6 +30,7 @@ typedef struct Parameter {
     char* name;
     DataType type;
     int line;                  // where it's written, for errors about it
+    int column;                // ... and its column (for the editor)
     bool is_ref;               // `b: ref Ball`: the function changes the caller's variable
     struct Parameter* next;
 } Parameter;
@@ -52,10 +53,13 @@ typedef struct ASTNode {
             Parameter* fields;          // name + type of each field, in order
             int field_count;
             bool owns_memory;           // set by the checker: a str or vec field, here or in a pod inside it
+            SourceLocation name_loc;    // where its name is written (for the editor)
         } pod;
         struct {
             struct ASTNode* object;
             char* field;
+            struct Parameter* field_decl;   // set by the checker: the pod's field (for the editor)
+            struct ASTNode* field_pod;      // ... and its pod
         } field_access;
         struct {
             struct ASTNode* object;
@@ -78,11 +82,15 @@ typedef struct ASTNode {
             int param_count;
             struct ASTNode* body;
             char* c_name;               // `ext fun`: the C function it is (no body); else NULL
+            SourceLocation name_loc;    // where its name is written (for the editor)
         } function;
         struct {
             char* target;             // the variable assigned, or the variable a field belongs to
             struct ASTNode* target_field;   // NODE_FIELD_ACCESS for `a.b = value`, else NULL
             bool target_is_ref;       // set by the checker: the target is a ref parameter
+            int target_length;        // how long the target's name is as written, for the editor
+            SourceLocation target_decl;       // set by the checker: where the target is declared ...
+            const char* target_module;        // ... in which module
             DataType target_type;     // filled in by the checker
             struct ASTNode* value;
         } assignment;
@@ -104,6 +112,7 @@ typedef struct ASTNode {
             char* item;
             char* index;                  // NULL without one
             DataType item_type;           // set by the checker
+            SourceLocation item_loc, index_loc;   // where they're written (for the editor)
         } loop_statement;
         struct {
             struct ASTNode** args;   // ordinary expressions, printed separated by spaces
@@ -126,6 +135,8 @@ typedef struct ASTNode {
             int arg_count;
             bool is_pod_literal;      // set by the checker: Name(field: value, ...) builds a pod
             const char* ext_name;     // set by the checker: a call to an ext fun, by its C name
+            int name_length;          // how long the name is as written (util.f: 6), for the editor
+            struct ASTNode* callee;   // set by the checker: the function (or pod) called
         } function_call;
         struct {
             long long value;   // as written; the checker reports it if it doesn't fit a num
@@ -137,6 +148,9 @@ typedef struct ASTNode {
             char* name;
             bool is_global;   // set by the checker: the name is a global variable
             bool is_ref;      // set by the checker: the name is a ref parameter (a pointer in C)
+            int length;       // how long the name is as written (util.speed: 10), for the editor
+            SourceLocation decl;      // set by the checker: where it's declared ...
+            const char* decl_module;  // ... in which module (NULL: the main file)
         } variable;
         struct {
             double value;
@@ -152,6 +166,7 @@ typedef struct ASTNode {
             DataType type;
             struct ASTNode* init_expr;
             bool shadows_outer;   // set by the checker: an enclosing scope has the same name
+            SourceLocation name_loc;   // where the name is written (for the editor)
         } var_declaration;
     } data;
     struct ASTNode* next;

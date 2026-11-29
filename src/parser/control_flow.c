@@ -130,6 +130,8 @@ ASTNode* parse_stray_branch(void) {
 
 // loop x in v / loop i, x in v, after 'loop'
 static ASTNode* parse_loop_each(SourceLocation loc) {
+    SourceLocation first_loc = current_location();
+    SourceLocation second_loc = first_loc;
     char* first = strdup(yylval.string);
     char* second = NULL;
     if (!first) {
@@ -144,6 +146,7 @@ static ASTNode* parse_loop_each(SourceLocation loc) {
             free(first);
             return NULL;
         }
+        second_loc = current_location();
         second = strdup(yylval.string);
         if (!second) {
             fprintf(stderr, "Out of memory\n");
@@ -171,8 +174,11 @@ static ASTNode* parse_loop_each(SourceLocation loc) {
     ASTNode* iterable = parse_expression();
     ASTNode* body = parse_body(true, "the vec");
     // loop i, x in v: the first name is the index
-    return second ? create_loop_each_node(first, second, iterable, body, loc)
-                  : create_loop_each_node(NULL, first, iterable, body, loc);
+    ASTNode* loop = second ? create_loop_each_node(first, second, iterable, body, loc)
+                           : create_loop_each_node(NULL, first, iterable, body, loc);
+    loop->data.loop_statement.item_loc = second ? second_loc : first_loc;
+    loop->data.loop_statement.index_loc = first_loc;
+    return loop;
 }
 
 ASTNode* parse_loop(void) {

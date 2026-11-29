@@ -69,7 +69,11 @@ void pop_scope(void) {
     }
 }
 
-bool declare_variable(const char* name, DataType type) {
+// the module whose code is being checked (NULL: the main file). Its globals are the ones a
+// plain name can mean there; the main file's globals mean nothing inside a module
+static char* current_module = NULL;
+
+bool declare_variable(const char* name, DataType type, SourceLocation where) {
     Symbol* scope_start = scope_depth > 0 ? scope_starts[scope_depth - 1] : NULL;
     for (Symbol* s = variables; s != scope_start; s = s->next) {
         if (strcmp(s->name, name) == 0) {
@@ -82,14 +86,14 @@ bool declare_variable(const char* name, DataType type) {
     symbol->type = type;
     symbol->is_global = scope_depth == 0;   // globals are declared before any function scope opens
     symbol->is_ref = false;
+    symbol->decl = where;
+    symbol->module = name_intern(current_module);
     symbol->next = variables;
     variables = symbol;
     return true;
 }
 
-// the module whose code is being checked (NULL: the main file). Its globals are the ones a
-// plain name can mean there; the main file's globals mean nothing inside a module
-static char* current_module = NULL;
+
 
 void enter_module_of(const char* declared_name) {
     free(current_module);
