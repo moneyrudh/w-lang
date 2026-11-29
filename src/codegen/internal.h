@@ -33,6 +33,17 @@ void generate_function_call(FILE* output, ASTNode* node, int indent_level);
 // variable itself (a global str too, not the copy a read makes), then its fields
 void generate_place(FILE* output, ASTNode* node);
 
+// does a place go through a vec's item (v[i], b.items[i].x)? Finding the item takes its address,
+// so a value going into it is worked out first: the value may change the vec
+bool place_has_item(ASTNode* node);
+
+// A read of a global's or ref's field or item (g.x, g.items[i]): read where it is, not through a
+// copy of the whole global (only text or a vec read out is copied, by the caller). read_in_place
+// says whether the chain starts at a global or ref; generate_read_place emits it, never changing
+// anything (an item is read with _at, not _at_mut)
+bool read_in_place(ASTNode* node);
+void generate_read_place(FILE* output, ASTNode* node);
+
 // expr, cast to target_type when the types differ
 void generate_expression_with_cast(FILE* output, ASTNode* expr, DataType target_type);
 
@@ -94,6 +105,24 @@ void generate_pod_literal(FILE* output, ASTNode* call, bool in_global);
 void generate_pod_default(FILE* output, DataType pod_type, bool in_global);
 // copy / free / set / temp for each pod with text (after emit_pod_types and the string runtime)
 void emit_pod_ownership(FILE* output, ASTNode* pods);
+
+// ==================== vecs.c ====================
+// vecs: a C type and functions per vec[T] (copy-on-write ring buffers), and their expressions
+
+// typedef struct W__vec3_t_b* W__vec3_t; (before the pods, which may contain vecs)
+void emit_vec_types(FILE* output);
+// the blocks' structs, then every vec function's prototype (after the pods' structs)
+void emit_vec_blocks(FILE* output);
+void emit_vec_prototypes(FILE* output);
+// the functions themselves (after the pods' functions)
+void emit_vec_functions(FILE* output);
+void generate_vec_literal(FILE* output, ASTNode* node);
+void generate_index(FILE* output, ASTNode* node);
+// v[i] as a place to assign or change (gives the vec a block of its own first)
+void generate_index_place(FILE* output, ASTNode* node);
+// v.len; in_place reads a global or ref vec where it is, not through a copy
+void generate_vec_length(FILE* output, ASTNode* object, bool in_place);
+void generate_method_call(FILE* output, ASTNode* node, int indent_level);
 void generate_field_access(FILE* output, ASTNode* node);
 // W__Ball_p_print(value)
 void generate_pod_print(FILE* output, ASTNode* value);
@@ -107,15 +136,16 @@ bool in_global_value_now(void);
 
 bool program_uses_str(ASTNode* program);
 
-// str, or a pod with a str field (here or deeper): stored values are copies the variable owns
-bool type_owns_text(DataType type);
+// str, vec, or a pod with one of those (here or deeper): stored values are copies (for a vec, a
+// shared reference) the variable owns
+bool type_owns_memory(DataType type);
 // "W__str_copy(" / "W__Ball_p_copy(", "W__temp(" / "W__Ball_p_temp(", "W__str_set(&" / "W__Ball_p_set(&"
 void emit_copy_open(FILE* output, DataType type);
 void emit_temp_open(FILE* output, DataType type);
 void emit_set_open(FILE* output, DataType type);
 // free(name); / W__Ball_p_free(name);
 void emit_owned_free(FILE* output, DataType type, const char* name);
-// the value, or for NULL the type's empty value ("" or a pod with empty strs)
+// the value, or for NULL the type's empty value ("", the empty vec, or a pod with empty strs)
 void generate_owned_value(FILE* output, ASTNode* value, DataType type);
 void emit_string_runtime(FILE* output);
 

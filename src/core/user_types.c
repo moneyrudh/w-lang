@@ -10,6 +10,8 @@ typedef struct {
     char* name;
     char* c_name;
     struct ASTNode* pod;
+    bool is_vec;
+    DataType element;    // a vec's items
 } UserType;
 
 static UserType* user_types = NULL;
@@ -49,8 +51,45 @@ DataType user_type_named(const char* name) {
     if (!t->name || !t->c_name) out_of_memory();
     snprintf(t->c_name, c_size, "W__%s_p", name);
     t->pod = NULL;
+    t->is_vec = false;
+    t->element = TYPE_ERROR;
     map_put(by_name, t->name, (void*)(intptr_t)(user_type_count + 1));
     return (DataType)(TYPE_USER_BASE + user_type_count++);
+}
+
+DataType user_type_vec(DataType element, const char* element_name) {
+    size_t size = strlen(element_name) + sizeof("vec[]");
+    char* name = malloc(size);
+    if (!name) out_of_memory();
+    snprintf(name, size, "vec[%s]", element_name);
+
+    bool is_new = index_of(name) < 0;
+    DataType type = user_type_named(name);
+    free(name);
+    if (is_new) {
+        UserType* t = &user_types[(int)type - TYPE_USER_BASE];
+        t->is_vec = true;
+        t->element = element;
+        // numbered: element names can't go into a C name (vec[vec[num]])
+        size_t c_size = sizeof("W__vec_t") + 12;
+        free(t->c_name);
+        t->c_name = malloc(c_size);
+        if (!t->c_name) out_of_memory();
+        snprintf(t->c_name, c_size, "W__vec%d_t", (int)type - TYPE_USER_BASE);
+    }
+    return type;
+}
+
+bool is_vec_type(DataType type) {
+    return is_user_type(type) && user_types[(int)type - TYPE_USER_BASE].is_vec;
+}
+
+DataType vec_element_type(DataType type) {
+    return is_vec_type(type) ? user_types[(int)type - TYPE_USER_BASE].element : TYPE_ERROR;
+}
+
+int user_types_count(void) {
+    return user_type_count;
 }
 
 DataType user_type_find(const char* name) {

@@ -29,7 +29,9 @@
 // program is a single file, so the names can't clash
 static const char* const STRING_RUNTIME =
     "// ---- W strings: every str variable owns a copy; joins and str results are temporaries ----\n"
-    "static char** W__temps = NULL;\n"
+    "// a temporary: a str, or a vec's reference (released by its own function)\n"
+    "typedef struct { void* item; void (*release)(void*); } W__temp_entry;\n"
+    "static W__temp_entry* W__temps = NULL;\n"
     "static size_t W__temps_count = 0, W__temps_capacity = 0;\n"
     "\n"
     "void W__out_of_memory(void) {\n"
@@ -45,13 +47,21 @@ static const char* const STRING_RUNTIME =
     "    return copy;\n"
     "}\n"
     "\n"
-    "char* W__temp(char* s) {\n"
+    "void W__temp_any(void* item, void (*release)(void*)) {\n"
     "    if (W__temps_count == W__temps_capacity) {\n"
     "        W__temps_capacity = W__temps_capacity ? W__temps_capacity * 2 : 16;\n"
-    "        W__temps = realloc(W__temps, W__temps_capacity * sizeof(char*));\n"
+    "        W__temps = realloc(W__temps, W__temps_capacity * sizeof(W__temp_entry));\n"
     "        if (!W__temps) W__out_of_memory();\n"
     "    }\n"
-    "    W__temps[W__temps_count++] = s;\n"
+    "    W__temps[W__temps_count++] = (W__temp_entry){ item, release };\n"
+    "}\n"
+    "\n"
+    "void W__release_text(void* s) {\n"
+    "    free(s);\n"
+    "}\n"
+    "\n"
+    "char* W__temp(char* s) {\n"
+    "    W__temp_any(s, W__release_text);\n"
     "    return s;\n"
     "}\n"
     "\n"
@@ -60,7 +70,10 @@ static const char* const STRING_RUNTIME =
     "}\n"
     "\n"
     "void W__temps_free(size_t mark) {\n"
-    "    while (W__temps_count > mark) free(W__temps[--W__temps_count]);\n"
+    "    while (W__temps_count > mark) {\n"
+    "        W__temp_entry temp = W__temps[--W__temps_count];\n"
+    "        temp.release(temp.item);\n"
+    "    }\n"
     "}\n"
     "\n"
     "char* W__str_join(const char* a, const char* b) {\n"
@@ -82,10 +95,10 @@ static const char* const STRING_RUNTIME =
 
 // ==================== owned types: str, and pods that contain one ====================
 
-bool type_owns_text(DataType type) {
-    if (type == TYPE_STR) return true;
+bool type_owns_memory(DataType type) {
+    if (type == TYPE_STR || is_vec_type(type)) return true;
     ASTNode* pod = is_user_type(type) ? user_type_pod(type) : NULL;
-    return pod && pod->data.pod.owns_text;
+    return pod && pod->data.pod.owns_memory;
 }
 
 static void emit_op_name(FILE* output, DataType type, const char* str_op, const char* pod_format) {
@@ -129,24 +142,41 @@ bool expression_makes_temps(ASTNode* expr) {
         case NODE_VARIABLE:
             // a global str, or a ref str (which may be a global's slot), is read through a copy;
             // so is a pod that owns text
-            return (expr->data.variable.is_global || expr->data.variable.is_ref) && type_owns_text(expr->expr_type);
+            return (expr->data.variable.is_global || expr->data.variable.is_ref) && type_owns_memory(expr->expr_type);
         case NODE_BINARY_EXPR:
             return is_str_join(expr) || expression_makes_temps(expr->data.binary_expr.left) ||
                    expression_makes_temps(expr->data.binary_expr.right);
         case NODE_UNARY_EXPR:
             return expression_makes_temps(expr->data.unary_expr.operand);
+        case NODE_VEC_LITERAL:
+            if (expr->data.vec_literal.count > 0) return true;   // a new vec, a temporary
+            return false;
+        case NODE_INDEX:
         case NODE_FIELD_ACCESS: {
-            // a field of a global or ref pod is read in place; only a field with text is copied
-            ASTNode* root = expr;
-            while (root->type == NODE_FIELD_ACCESS) root = root->data.field_access.object;
-            if (root->type == NODE_VARIABLE && (root->data.variable.is_global || root->data.variable.is_ref)) {
-                return type_owns_text(expr->expr_type);
+            // a field or item of a global or ref is read in place; only one that owns memory is
+            // copied. Otherwise the object's own reads count (a global read through a copy)
+            bool in_place = read_in_place(expr);
+            if (in_place && type_owns_memory(expr->expr_type)) return true;
+            for (ASTNode* p = expr; p->type == NODE_FIELD_ACCESS || p->type == NODE_INDEX;
+                 p = p->type == NODE_INDEX ? p->data.index.object : p->data.field_access.object) {
+                if (p->type == NODE_INDEX && expression_makes_temps(p->data.index.index)) return true;
+                if (!in_place && p->type == NODE_FIELD_ACCESS && expression_makes_temps(p->data.field_access.object)) return true;
+                if (!in_place && p->type == NODE_INDEX && expression_makes_temps(p->data.index.object)) return true;
             }
-            return expression_makes_temps(expr->data.field_access.object);
+            return false;
+        }
+        case NODE_METHOD_CALL: {
+            // pop hands over an owned item as a temporary
+            DataType item = vec_element_type(expr->data.method_call.object->expr_type);
+            if (expr->data.method_call.arg_count == 0 && type_owns_memory(item)) return true;
+            for (int i = 0; i < expr->data.method_call.arg_count; i++) {
+                if (expression_makes_temps(expr->data.method_call.args[i])) return true;
+            }
+            return expression_makes_temps(expr->data.method_call.object);
         }
         case NODE_FUNCTION_CALL:
             // a call's str (or text-owning pod) result is a temporary; a pod value isn't
-            if (!expr->data.function_call.is_pod_literal && type_owns_text(expr->expr_type)) return true;
+            if (!expr->data.function_call.is_pod_literal && type_owns_memory(expr->expr_type)) return true;
             for (int i = 0; i < expr->data.function_call.arg_count; i++) {
                 if (expression_makes_temps(expr->data.function_call.args[i])) return true;
             }
@@ -285,9 +315,13 @@ static bool function_uses_str(ASTNode* function) {
 }
 
 bool program_uses_str(ASTNode* program) {
+    // a vec: its functions use the runtime's temporaries
+    for (int i = 0; i < user_types_count(); i++) {
+        if (is_vec_type((DataType)(TYPE_USER_BASE + i))) return true;
+    }
     // a pod with a str field: its copy / free functions use the runtime
     for (ASTNode* pod = program->data.program.pods; pod; pod = pod->next) {
-        if (pod->data.pod.owns_text) return true;
+        if (pod->data.pod.owns_memory) return true;
     }
     for (ASTNode* g = program->data.program.globals; g; g = g->next) {
         if (g->data.var_declaration.type == TYPE_STR) return true;
@@ -350,7 +384,7 @@ void strings_begin_function(FILE* output, ASTNode* function, int indent_level) {
     // A ref stays the caller's: assigning it replaces the caller's value, and the caller frees it
     strings_open_scope();
     for (Parameter* p = function->data.function.parameters; p; p = p->next) {
-        if (!type_owns_text(p->type) || p->is_ref) continue;
+        if (!type_owns_memory(p->type) || p->is_ref) continue;
         const char* name = mangle_identifier(p->name, false);
         emit_indent(output, indent_level);
         fprintf(output, "%s" C_ASSIGN, name);
@@ -481,17 +515,31 @@ void strings_free_for_loop_jump(FILE* output, int indent_level) {
 
 // ==================== globals ====================
 
-// file scope: str globals (and pods with text) start empty; main() gives them their first value
+// file scope: str globals (and pods with text, vecs) start empty; main() gives them their first
+// value, inside a mark of its own: a vec value makes temporaries
 void strings_emit_global_inits(FILE* output, ASTNode* globals, int indent_level) {
+    bool any = false;
+    for (ASTNode* g = globals; g; g = g->next) any |= type_owns_memory(g->data.var_declaration.type);
+    if (!any) return;
+    emit_indent(output, indent_level);
+    fprintf(output, C_BLOCK_OPEN);
+    emit_indent(output, indent_level + 1);
+    fprintf(output, C_SIZE_T " " C_GLOBALS_MARK C_ASSIGN C_TEMPS_MARK_CALL C_SEMICOLON_NL);
     for (ASTNode* g = globals; g; g = g->next) {
         DataType type = g->data.var_declaration.type;
-        if (!type_owns_text(type)) continue;
+        if (!type_owns_memory(type)) continue;
+        indent_level++;
         emit_indent(output, indent_level);
         fprintf(output, "%s" C_ASSIGN, mangle_identifier(g->data.var_declaration.name, false));
         emit_copy_open(output, type);
         generate_owned_value(output, g->data.var_declaration.init_expr, type);
         fprintf(output, C_RPAREN C_SEMICOLON_NL);
+        indent_level--;
     }
+    emit_indent(output, indent_level + 1);
+    fprintf(output, C_TEMPS_FREE "(" C_GLOBALS_MARK ")" C_SEMICOLON_NL);
+    emit_indent(output, indent_level);
+    fprintf(output, C_RBRACE);
 }
 
 void generate_owned_value(FILE* output, ASTNode* value, DataType type) {
@@ -499,6 +547,8 @@ void generate_owned_value(FILE* output, ASTNode* value, DataType type) {
         generate(output, value, 0);
     } else if (type == TYPE_STR) {
         fputs(C_EMPTY_STRING, output);
+    } else if (is_vec_type(type)) {
+        fprintf(output, C_LPAREN C_LPAREN "%s" C_RPAREN C_NULL C_RPAREN, user_type_c_name(type));   // the empty vec
     } else {
         generate_pod_default(output, type, false);
     }

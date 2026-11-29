@@ -1,0 +1,4 @@
+str item new, 5 items => new 5
+num item 7, 12 items => 7 12
+field item 5 => 5
+item of an item [1, 9] => [1, 9]

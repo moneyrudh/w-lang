@@ -4,7 +4,9 @@
 // out. So in `log(grow(ref s), s)` the second `s` could be read before or after grow() changes
 // it, and for a str, after grow() freed the text it pointed to. A variable passed with ref is
 // therefore used nowhere else in the same statement. Fields that don't overlap are separate:
-// `move(ref b.pos, b.vel)` is fine, `move(ref b.pos, b.pos.x)` isn't.
+// `move(ref b.pos, b.vel)` is fine, `move(ref b.pos, b.pos.x)` isn't. A vec's add / pop /
+// add_front / pop_front change it the same way, so `log(v.pop(), v.len)` is an error too. An
+// item counts as its whole vec (v[i] and v[j] may be the same one).
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -21,8 +23,8 @@ ASTNode* ref_root(ASTNode* arg) {
 // ==================== collecting a statement's uses ====================
 
 typedef struct {
-    ASTNode* path;   // NODE_VARIABLE, or a NODE_FIELD_ACCESS chain rooted at one
-    bool is_ref;
+    ASTNode* path;      // NODE_VARIABLE, or a NODE_FIELD_ACCESS chain rooted at one
+    const char* change; // "is passed with ref" / "is changed by pop", or NULL for a read
 } Use;
 
 typedef struct {
@@ -30,7 +32,7 @@ typedef struct {
     int count, capacity;
 } Uses;
 
-static void add_use(Uses* uses, ASTNode* path, bool is_ref) {
+static void add_use(Uses* uses, ASTNode* path, const char* change) {
     if (uses->count == uses->capacity) {
         uses->capacity = uses->capacity ? uses->capacity * 2 : 16;
         uses->uses = realloc(uses->uses, sizeof(Use) * (size_t)uses->capacity);
@@ -39,20 +41,64 @@ static void add_use(Uses* uses, ASTNode* path, bool is_ref) {
             exit(1);
         }
     }
-    uses->uses[uses->count++] = (Use){ path, is_ref };
+    uses->uses[uses->count++] = (Use){ path, change };
+}
+
+static void collect(ASTNode* expr, Uses* uses);
+
+// a place (b.items[i].x): the part of it a use is about, which stops at its first item (b.items),
+// plus the reads in its indexes
+static ASTNode* place_use(ASTNode* place, Uses* uses) {
+    ASTNode* path = place;
+    for (ASTNode* p = place; p->type != NODE_VARIABLE;) {
+        if (p->type == NODE_INDEX) {
+            collect(p->data.index.index, uses);
+            path = p->data.index.object;
+            p = p->data.index.object;
+        } else {
+            p = p->data.field_access.object;
+        }
+    }
+    return path;
+}
+
+static const char* change_by(const char* method) {
+    if (strcmp(method, "add") == 0) return "is changed by add";
+    if (strcmp(method, "add_front") == 0) return "is changed by add_front";
+    if (strcmp(method, "pop") == 0) return "is changed by pop";
+    return "is changed by pop_front";
 }
 
 static void collect(ASTNode* expr, Uses* uses) {
     if (!expr) return;
     switch (expr->type) {
         case NODE_VARIABLE:
-            add_use(uses, expr, false);
-            break;
         case NODE_FIELD_ACCESS:
-            if (ref_root(expr)) {
-                add_use(uses, expr, false);
+        case NODE_INDEX:
+            if (is_place(expr)) {
+                add_use(uses, place_use(expr, uses), NULL);
+            } else if (expr->type == NODE_INDEX) {
+                collect(expr->data.index.object, uses);   // make()[0]
+                collect(expr->data.index.index, uses);
             } else {
                 collect(expr->data.field_access.object, uses);   // make().x
+            }
+            break;
+        case NODE_METHOD_CALL: {
+            ASTNode* object = expr->data.method_call.object;
+            if (is_place(object)) {
+                add_use(uses, place_use(object, uses), change_by(expr->data.method_call.name));
+            } else {
+                collect(object, uses);
+            }
+            for (int i = 0; i < expr->data.method_call.arg_count; i++) {
+                collect(expr->data.method_call.args[i], uses);
+            }
+            break;
+        }
+        case NODE_VEC_LITERAL:
+            for (int i = 0; i < expr->data.vec_literal.count; i++) {
+                collect(expr->data.vec_literal.items[i], uses);
             }
             break;
         case NODE_BINARY_EXPR:
@@ -67,7 +113,7 @@ static void collect(ASTNode* expr, Uses* uses) {
             for (int i = 0; i < expr->data.function_call.arg_count; i++) {
                 ASTNode* arg = expr->data.function_call.args[i];
                 if (refs && refs[i] && ref_root(arg)) {
-                    add_use(uses, arg, true);
+                    add_use(uses, arg, "is passed with ref");
                 } else {
                     collect(arg, uses);
                 }
@@ -132,12 +178,13 @@ void check_ref_uses(ASTNode** roots, int count, int line) {
     for (int i = 0; i < count; i++) collect(roots[i], &uses);
 
     for (int i = 0; i < uses.count; i++) {
-        if (!uses.uses[i].is_ref) continue;
+        if (!uses.uses[i].change) continue;
         for (int j = 0; j < uses.count; j++) {
             if (j == i || !overlap(uses.uses[i].path, uses.uses[j].path)) continue;
             char text[256];
             path_text(uses.uses[i].path, text, sizeof(text));
-            report_error(line, "'%s' is passed with ref, so it can't also be used elsewhere in the same statement", text);
+            report_error(line, "'%s' %s, so it can't also be used elsewhere in the same statement", text,
+                         uses.uses[i].change);
             free(uses.uses);
             return;   // one error per statement
         }

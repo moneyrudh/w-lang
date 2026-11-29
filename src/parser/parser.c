@@ -267,9 +267,9 @@ static ASTNode* parse_one_statement(void) {
             eat(IDENTIFIER);
 
             ASTNode* node = NULL;
-            if (token == DOT) {
-                // a.b.c = value
-                ASTNode* target = parse_field_chain(create_variable_node(name, loc));
+            if (token == DOT || token == LBRACKET) {
+                // a.b[i].c = value, or v.add(x) (a method call is a statement of its own)
+                ASTNode* target = parse_postfix_chain(create_variable_node(name, loc));
                 if (token == ASSIGNMENT) {
                     node = parse_assignment(name, loc);
                     if (node) {
@@ -277,14 +277,28 @@ static ASTNode* parse_one_statement(void) {
                     } else {
                         free_ast(target);
                     }
+                } else if (target && target->type == NODE_METHOD_CALL) {
+                    node = target;
+                    expect_end_of_statement();
                 } else {
-                    parser_error("Expected '=' after a field (a field on its own does nothing)");
+                    parser_error(target && target->type == NODE_INDEX
+                        ? "Expected '=' after an item (an item on its own does nothing)"
+                        : "Expected '=' after a field (a field on its own does nothing)");
                     free_ast(target);
                 }
             } else if (token == ASSIGNMENT) {
                 node = parse_assignment(name, loc);
             } else if (token == LPAREN) {
                 node = parse_function_call(name, loc);
+                if (node && (token == DOT || token == LBRACKET)) {
+                    // make().add(x): the checker reports that it changes nothing that lasts
+                    node = parse_postfix_chain(node);
+                    if (token == ASSIGNMENT) {
+                        parser_error("Only a variable, or a field or item of one, can be assigned");
+                    } else if (node->type != NODE_METHOD_CALL) {
+                        parser_error("Expected a call: a value on its own does nothing");
+                    }
+                }
                 expect_end_of_statement();
             } else {
                 parser_error("Expected '=' or '(' after identifier");

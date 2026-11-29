@@ -156,7 +156,7 @@ void check_return(ASTNode* node) {
         return;
     }
 
-    DataType value_type = check_expression(value);
+    DataType value_type = check_expression_expecting(value, return_type);
     if (value_type != TYPE_ERROR && value_type != return_type) {
         report_error(line, "Return type mismatch in function '%s'. Expected %s, got %s",
                      name, get_wlang_type_from_enum(return_type), get_wlang_type_from_enum(value_type));
@@ -181,10 +181,15 @@ DataType check_call(ASTNode* node) {
         return check_pod_literal(node, pod);
     }
 
-    // arguments are checked even when the call itself is wrong, so their errors still show
+    // arguments are checked even when the call itself is wrong, so their errors still show. A
+    // vec value takes its item type from its parameter ([] for a vec[num] parameter)
+    FunctionSymbol* found = lookup_function(name);
+    Parameter* expected = found ? found->function->data.function.parameters : NULL;
     DataType arg_types[arg_count > 0 ? arg_count : 1];
     for (int i = 0; i < arg_count; i++) {
-        arg_types[i] = check_expression(node->data.function_call.args[i]);
+        arg_types[i] = check_expression_expecting(node->data.function_call.args[i],
+                                                  expected ? expected->type : TYPE_INFER);
+        if (expected) expected = expected->next;
     }
 
     if (node->data.function_call.arg_names) {
@@ -218,7 +223,13 @@ DataType check_call(ASTNode* node) {
             }
             if (is_ref) {
                 // the function changes it in place: a variable (or a field of one), of exactly its type
-                if (!ref_root(node->data.function_call.args[i])) {
+                ASTNode* arg = node->data.function_call.args[i];
+                if (is_vec_length(arg)) {
+                    report_error(line, "Argument %d of '%s': a vec's len can't be passed with ref", i + 1, name);
+                } else if (!ref_root(arg) && is_place(arg)) {
+                    report_error(line, "Argument %d of '%s': an item of a vec can't be passed with ref (pass the vec)",
+                                 i + 1, name);
+                } else if (!ref_root(arg)) {
                     report_error(line, "Argument %d of '%s': only a variable or a field of one can be passed with ref",
                                  i + 1, name);
                 } else if (arg_types[i] != TYPE_ERROR && param->type != TYPE_ERROR && arg_types[i] != param->type) {

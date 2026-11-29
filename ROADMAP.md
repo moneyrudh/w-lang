@@ -63,7 +63,7 @@ Status: ✅ done · 🔨 in progress · ⏳ next · ⬜ later · ❓ blocked on 
    copied and freed like a `str` (D2 extended to pods); LeakSanitizer covers it in CI. (The plan
    also named the flat-memory driver test, but it builds at `-O2`, where clang deletes a leaked
    copy nothing reads: with a free removed on purpose it stayed at 1.7 MB, 207 MB at `-O0`.)
-4. ⬜ **`vec`** (D4, D14, D15). Done: `vec[T]` for any T, literals, indexing with a bounds check that
+4. ✅ **`vec`** (D4, D14, D15). `vec[T]` for any T, literals, indexing with a bounds check that
    stops the program with a trace, copy-on-write, `add` / `pop` / `add_front` / `pop_front` / `len`.
 5. ⬜ **`loop x in v`** (D5), with `loop i, x in v`.
 6. ⬜ **Modules** (D6): `use name`, `use folder.name`, qualified names.

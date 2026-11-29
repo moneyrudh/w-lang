@@ -12,14 +12,18 @@
 
 static int expression_depth = 0;
 
-// true, after reporting it, when one more level would pass MAX_EXPRESSION_DEPTH
-static bool too_deep(void) {
-    if (expression_depth < MAX_EXPRESSION_DEPTH) return false;
+// true, after reporting it, when `levels` more would pass MAX_EXPRESSION_DEPTH
+static bool too_deep_by(int levels) {
+    if (expression_depth + levels <= MAX_EXPRESSION_DEPTH) return false;
     char error_msg[100];
     snprintf(error_msg, sizeof(error_msg),
              "Expression too deeply nested or too long (more than %d levels)", MAX_EXPRESSION_DEPTH);
     parser_error(error_msg);
     return true;
+}
+
+static bool too_deep(void) {
+    return too_deep_by(1);
 }
 
 // one level deeper (false, after reporting, when that would pass the limit)
@@ -33,26 +37,98 @@ void expression_leave(void) {
     expression_depth--;
 }
 
-// object.field.field...: each '.' is one level deeper
-ASTNode* parse_field_chain(ASTNode* object) {
+// several levels at once: a construct whose C nests more brackets than one level (false, after
+// reporting, if that would pass the limit; nothing is entered then)
+static bool expression_enter_levels(int levels) {
+    if (too_deep_by(levels)) return false;
+    expression_depth += levels;
+    return true;
+}
+
+// object.field, object.method(args), object[index], in any chain. Each costs the levels its C
+// nests: a field none (.W__x_m), an index two ((*W__vec0_t_at_mut(&(...), i, line))), a method
+// call two (W__vec0_t_add(&(...), x))
+ASTNode* parse_postfix_chain(ASTNode* object) {
     int levels = 0;
-    while (token == DOT && object) {
-        if (!expression_enter()) break;
-        levels++;
+    while ((token == DOT || token == LBRACKET) && object) {
+        int cost = token == LBRACKET ? 2 : 1;
+        if (!expression_enter_levels(cost)) break;
+        levels += cost;
         SourceLocation loc = current_location();
+
+        if (token == LBRACKET) {
+            eat(LBRACKET);
+            ASTNode* index = parse_expression();
+            eat(RBRACKET);
+            object = create_index_node(object, index, loc);
+            continue;
+        }
+
         eat(DOT);
         if (token != IDENTIFIER) {
             parser_error("Expected a field name after '.'");
             break;
         }
-        object = create_field_access_node(object, yylval.string, loc);
+        char* name = strdup(yylval.string);
+        if (!name) {
+            fprintf(stderr, "Out of memory\n");
+            exit(1);
+        }
         eat(IDENTIFIER);
+        if (token == LPAREN) {
+            if (!expression_enter_levels(1)) {
+                free(name);
+                break;
+            }
+            levels++;
+            int arg_count;
+            ASTNode** args = parse_argument_list("a method call", &arg_count, NULL, NULL);
+            object = create_method_call_node(object, name, args, arg_count, loc);
+        } else {
+            object = create_field_access_node(object, name, loc);
+        }
+        free(name);
     }
     expression_depth -= levels;
     return object;
 }
 
-// ==================== operands ====================
+// [item, ...]: a vec value. Its C nests three brackets: W__vec0_t_temp(W__vec0_t_from(n, (E[]){ ... }))
+static ASTNode* parse_vec_literal(void) {
+    SourceLocation loc = current_location();
+    eat(LBRACKET);
+    if (!expression_enter_levels(3)) {
+        skip_rest_of_line();
+        return NULL;
+    }
+
+    ASTNode** items = NULL;
+    int count = 0, capacity = 0;
+    if (token != RBRACKET) {
+        while (1) {
+            if (count == capacity) {
+                capacity = capacity ? capacity * 2 : 4;
+                items = realloc(items, sizeof(ASTNode*) * (size_t)capacity);
+                if (!items) {
+                    fprintf(stderr, "Out of memory\n");
+                    exit(1);
+                }
+            }
+            items[count++] = parse_expression();
+            if (token == COMMA) {
+                eat(COMMA);
+            } else if (token == RBRACKET) {
+                break;
+            } else {
+                parser_error("Expected ',' or ']' in a vec");
+                break;
+            }
+        }
+    }
+    eat(RBRACKET);
+    expression_depth -= 3;
+    return parse_postfix_chain(create_vec_literal_node(items, count, loc));
+}
 
 static ASTNode* parse_factor(void) {
     SourceLocation loc = current_location();
@@ -97,14 +173,16 @@ static ASTNode* parse_factor(void) {
                     ? parse_function_call(name, loc)
                     : create_variable_node(name, loc);
                 free(name);
-                return parse_field_chain(node);
+                return parse_postfix_chain(node);
             }
+        case LBRACKET:
+            return parse_vec_literal();
         case LPAREN:
             {
                 eat(LPAREN);
                 ASTNode* node = parse_expression();
                 eat(RPAREN);
-                return parse_field_chain(node);
+                return parse_postfix_chain(node);
             }
         case NOT:
         case BANG:

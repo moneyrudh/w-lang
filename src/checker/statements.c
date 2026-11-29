@@ -27,7 +27,7 @@ static void check_var_declaration(ASTNode* node) {
         }
         node->data.var_declaration.type = type;
     } else if (init) {
-        DataType init_type = check_expression(init);
+        DataType init_type = check_expression_expecting(init, type);
         if (init_type != TYPE_ERROR && type != TYPE_ERROR && !compare_types(type, init_type)) {
             report_error(line, "Type mismatch in initialization: cannot assign %s to %s",
                          get_wlang_type_from_enum(init_type), get_wlang_type_from_enum(type));
@@ -67,8 +67,16 @@ static bool uses_names(ASTNode* expr) {
                 return false;
             }
             return true;
+        case NODE_VEC_LITERAL:
+            // a vec value made of constants is a constant
+            for (int i = 0; i < expr->data.vec_literal.count; i++) {
+                if (uses_names(expr->data.vec_literal.items[i])) return true;
+            }
+            return false;
         case NODE_VARIABLE:
         case NODE_FIELD_ACCESS:
+        case NODE_INDEX:
+        case NODE_METHOD_CALL:
             return true;
         case NODE_BINARY_EXPR:
             return uses_names(expr->data.binary_expr.left) || uses_names(expr->data.binary_expr.right);
@@ -92,6 +100,11 @@ static bool has_text_operation(ASTNode* expr) {
         case NODE_FUNCTION_CALL:   // a pod value: look inside its values
             for (int i = 0; i < expr->data.function_call.arg_count; i++) {
                 if (has_text_operation(expr->data.function_call.args[i])) return true;
+            }
+            return false;
+        case NODE_VEC_LITERAL:     // a vec value: look inside its items
+            for (int i = 0; i < expr->data.vec_literal.count; i++) {
+                if (has_text_operation(expr->data.vec_literal.items[i])) return true;
             }
             return false;
         default:
@@ -154,6 +167,11 @@ static bool divides_by_zero(ASTNode* expr) {
                 if (divides_by_zero(expr->data.function_call.args[i])) return true;
             }
             return false;
+        case NODE_VEC_LITERAL:     // a vec value: look inside its items
+            for (int i = 0; i < expr->data.vec_literal.count; i++) {
+                if (divides_by_zero(expr->data.vec_literal.items[i])) return true;
+            }
+            return false;
         default:
             return false;
     }
@@ -192,24 +210,29 @@ static void check_assignment(ASTNode* node) {
     const char* target = node->data.assignment.target;
     int line = node->location.line;
 
-    DataType value_type = check_expression(node->data.assignment.value);
-    node->expr_type = value_type;
-
+    // the target first: a vec value takes its item type from it (v = [])
     Symbol* symbol = lookup_variable(target);
     if (!symbol) {
+        check_expression(node->data.assignment.value);
         report_error(line, "Assignment to undeclared variable '%s'", target);
         return;
     }
-
     node->data.assignment.target_is_ref = symbol->is_ref;
 
-    // a.b.c = value: the type of that field
+    // a.b[i].c = value: the type of that place
     DataType target_type = symbol->type;
     ASTNode* field = node->data.assignment.target_field;
     if (field) {
         target_type = check_expression(field);
+        if (is_vec_length(field)) {
+            report_error(line, "A vec's len can't be assigned: it changes with add and pop");
+            target_type = TYPE_ERROR;
+        }
     }
     node->data.assignment.target_type = target_type;
+
+    DataType value_type = check_expression_expecting(node->data.assignment.value, target_type);
+    node->expr_type = value_type;
 
     // a variable whose type is already an error (dec n := missing) was reported where it was declared
     if (value_type != TYPE_ERROR && target_type != TYPE_ERROR && !compare_types(target_type, value_type)) {
@@ -247,10 +270,21 @@ void check_statement(ASTNode* node) {
             check_var_declaration(node);
             check_ref_uses_if_clean(errors_before, &node->data.var_declaration.init_expr, 1, line);
             break;
-        case NODE_ASSIGNMENT:
+        case NODE_ASSIGNMENT: {
             check_assignment(node);
-            check_ref_uses_if_clean(errors_before, &node->data.assignment.value, 1, line);
+            // a target through an item (v[i] = x) uses the vec, and its indexes are values of the
+            // statement: v[0] = v.pop() or v[i] = grow(ref v) would depend on C's order. (A target
+            // without items, `n = next(ref n)`, is only written once the value is known)
+            ASTNode* target = node->data.assignment.target_field;
+            ASTNode* roots[2] = { node->data.assignment.value, target };
+            bool through_item = false;
+            for (ASTNode* t = target; t && (t->type == NODE_FIELD_ACCESS || t->type == NODE_INDEX);
+                 t = t->type == NODE_INDEX ? t->data.index.object : t->data.field_access.object) {
+                through_item |= t->type == NODE_INDEX;
+            }
+            check_ref_uses_if_clean(errors_before, roots, through_item ? 2 : 1, line);
             break;
+        }
         case NODE_LOG:
             check_log(node);
             check_ref_uses_if_clean(errors_before, node->data.log.args, node->data.log.arg_count, line);

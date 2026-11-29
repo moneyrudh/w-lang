@@ -46,6 +46,19 @@ Symbol* lookup_variable(const char* name);
 bool declare_function(ASTNode* function);
 FunctionSymbol* lookup_function(const char* name);
 
+// ==================== vecs.c ====================
+
+// a variable, or a chain of fields and items of one (b.items[i].x): something that can change
+bool is_place(ASTNode* node);
+// [a, b]: its type, for `expected` (a vec type, or TYPE_INFER when nothing is known)
+DataType check_vec_literal(ASTNode* node, DataType expected);
+DataType check_index(ASTNode* node);
+DataType check_method_call(ASTNode* node);
+// a field of a vec: v.len
+DataType check_vec_field(ASTNode* node);
+// is this (already checked) node a vec's len? It can be read, not assigned or passed with ref
+bool is_vec_length(ASTNode* node);
+
 // ==================== refs.c ====================
 
 // the variable a `ref` argument names (`b`, or the `b` of `b.pos.x`), or NULL if it isn't one
@@ -68,6 +81,10 @@ DataType unary_operation_type(DataType operand, OperatorType op, const char** er
 // checks an expression, stores its type in node->expr_type and returns it.
 // TYPE_ERROR means an error was already reported: don't report another for it
 DataType check_expression(ASTNode* node);
+
+// check_expression for a value going somewhere of type `expected` (TYPE_INFER: unknown). Only
+// a vec value uses it: [] and [1, 2] take their item type from there
+DataType check_expression_expecting(ASTNode* node, DataType expected);
 
 // ==================== statements.c ====================
 

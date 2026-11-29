@@ -298,6 +298,62 @@ PY
 rm -f chain.w
 finish
 
+# ==================== vecs stay fast ====================
+
+# changing every item of a ref or global vec: each change must not copy the whole vec (which
+# made this loop take seconds: reading an item went through a copy that left the vec shared)
+begin "changing a ref or global vec's items is linear"
+cat > fast.w <<'W'
+dec g: vec[num]
+
+fun bump_all(v: ref vec[num])
+    dec i := 0
+    loop while i < v.len
+        v[i] = v[i] + 1
+        i = i + 1
+
+fun bump_global()
+    dec i := 0
+    loop while i < g.len
+        g[i] = g[i] + 1
+        i = i + 1
+
+fun shout_all(v: ref vec[str])
+    dec i := 0
+    loop while i < v.len
+        v[i] = v[i] + "!"
+        i = i + 1
+
+fun w(): num
+    dec v: vec[num]
+    dec words: vec[str]
+    dec i := 0
+    loop while i < 100000
+        v.add(i)
+        g.add(i)
+        words.add("w")
+        i = i + 1
+    bump_all(ref v)
+    bump_global()
+    shout_all(ref words)
+    log(v[99999], g[0], words[5])
+    ret 0
+W
+wl build fast.w -o fast
+expect_status 0
+verdict=$(python3 - "$CASE/fast" <<'PY'
+import subprocess, sys
+try:
+    r = subprocess.run([sys.argv[1]], capture_output=True, text=True, timeout=3)
+    print(r.stdout.strip())
+except subprocess.TimeoutExpired:
+    print("took over 3 s")
+PY
+)
+[ "$verdict" = "100000 1 w!" ] || problem "the program printed: $verdict"
+rm -f fast.w fast
+finish
+
 # ==================== -O2 keeps the program's meaning ====================
 
 # a loop with no visible effects whose condition never becomes false must keep running: C lets

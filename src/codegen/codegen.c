@@ -30,9 +30,14 @@ static void generate_program(FILE* output, ASTNode* node, int indent_level) {
     if (program_uses_str(node)) {
         emit_string_runtime(output);
     }
+    // vecs and pods can contain each other: types, then structs, then every prototype, then the functions
+    emit_vec_types(output);
     emit_pod_types(output, node->data.program.pods);
+    emit_vec_blocks(output);
+    emit_vec_prototypes(output);
     emit_pod_printers(output, node->data.program.pods);
     emit_pod_ownership(output, node->data.program.pods);
+    emit_vec_functions(output);
 
     // emit global variables (a str global, or a pod with text, starts empty; main() copies its
     // value in first)
@@ -41,7 +46,7 @@ static void generate_program(FILE* output, ASTNode* node, int indent_level) {
     if (node->data.program.globals) {
         for (ASTNode* global = node->data.program.globals; global; global = global->next) {
             DataType type = global->data.var_declaration.type;
-            if (type_owns_text(type)) {
+            if (type_owns_memory(type)) {
                 fprintf(output, "%s %s" C_SEMICOLON_NL,   // zero: NULL strs
                         get_c_type_from_enum(type), mangle_identifier(global->data.var_declaration.name, false));
             } else {
@@ -129,6 +134,15 @@ void generate(FILE* output, ASTNode* node, int indent_level) {
             break;
         case NODE_FIELD_ACCESS:
             generate_field_access(output, node);
+            break;
+        case NODE_INDEX:
+            generate_index(output, node);
+            break;
+        case NODE_METHOD_CALL:
+            generate_method_call(output, node, indent_level);
+            break;
+        case NODE_VEC_LITERAL:
+            generate_vec_literal(output, node);
             break;
         case NODE_NUMBER:
         case NODE_STRING:

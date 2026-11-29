@@ -64,7 +64,8 @@ Gotcha: `x--1` is `x` followed by a comment.
 | `str` | `char*` | ✅ | Literals, variables, comparison, `a + b` anywhere. Escapes `\n \t \\ \' \"` (an unknown one like `\q` is kept as written). Memory is handled for you: each variable owns its own copy of its text, which is freed when it's replaced or its block ends; joined text in the middle of an expression is freed after the statement. Memory stays flat in loops |
 | `bool` | `bool` | ✅ | `true` / `false`, printed by `log` as `true` / `false`. No arithmetic on `bool` (D9): `true + 1` is an error |
 | `zil` | `void` | ✅ | Function return type only: a `zil` variable or parameter is an error, and so is using a `zil` call's result as a value |
-| `vec map set heap stack que link tree` | — | 📐 / 💭 | Reserved words. `vec` is decided (D4, D14, D15) and comes in roadmap step 3 |
+| `vec[T]` | pointer to a shared block | ✅ | See §4b |
+| `map set heap stack que link tree` | — | 💭 | Reserved words |
 | `pod` | struct | ✅ | See §4a |
 
 Collection ideas from early drafts (💭): data structures ship with the transpiler and are pulled in with `use`; `map` uses a random hash seed per run; `que` may get a priority option; `link[Node]` / `tree[Node]` take a `pod`. Literal syntax drafts:
@@ -105,6 +106,34 @@ fun w(): num
 | `log(pod)` | ✅ | Prints `Name(field: value, ...)` |
 | Operators on pods | ✅ | An error: use the fields. A pod can't be a condition either |
 | `ref` parameters | ✅ | A function changes the caller's pod through one (§6) |
+
+## 4b. Vecs
+
+```
+fun w(): num
+    dec v := [1, 2, 3]
+    v.add(4)                 -- [1, 2, 3, 4]
+    v.add_front(0)           -- [0, 1, 2, 3, 4]
+    v[1] = 10
+    dec last := v.pop()      -- 4
+    dec first := v.pop_front()   -- 0
+    log(v, v.len)            -- [10, 2, 3] 3
+    ret 0
+```
+
+| Feature | Status | Notes |
+|---|---|---|
+| `vec[T]` for any `T` | ✅ | `vec[num]`, `vec[str]`, `vec[Ball]`, `vec[vec[num]]` (vecs nest up to 32 deep in a type). A pod can hold a `vec` of itself |
+| Values `[a, b, c]`, `[]` | ✅ | The item type comes from where the value goes (`dec v: vec[real] = [1, 2]`, `v = []`, an argument, a field, `ret`); otherwise from the items, which must have one type (`num` items join `real` ones). `[]` needs a place that says its type. `dec v: vec[num]` with no value is empty |
+| `v[i]`, `v[i] = x`, `v[i].field = x` | ✅ | `i` is a `num`. An index outside the vec (or negative) stops the program with a trace: `index 3 is outside the vec (length 3)` |
+| `v.len` | ✅ | |
+| `v.add(x)`, `v.add_front(x)`, `v.pop()`, `v.pop_front()` | ✅ | D15. A ring buffer: both ends and `v[i]` are constant time. `pop` on an empty vec stops the program with a trace. They change the vec, so it must be a variable (or a field or item of one); like `ref` (D16), the vec can't also be used elsewhere in the same statement (`log(v.pop(), v.len)` is an error) |
+| Copy-on-write (D14) | ✅ | Assigning or passing a vec shares it, so it's as cheap as a pointer; the first change to a shared vec copies it. A copy never sees a change: `dec b := a`, then `b[0] = 9` leaves `a` as it was. `ref vec[T]` parameters change the caller's vec |
+| Memory | ✅ | Freed automatically, like `str` (D2): a vec frees its items when its last copy goes |
+| `log(v)` | ✅ | `[1, 2, 3]`; items print as `log` prints them |
+| Operators on vecs, a vec as a condition | ✅ | Errors: use the items / `v.len > 0` |
+| `ref v[i]` | ✅ | An error: pass the vec |
+| Looping over a vec | 📐 | `loop x in v` (D5): roadmap 3.5 |
 
 ## 5. Variables
 
