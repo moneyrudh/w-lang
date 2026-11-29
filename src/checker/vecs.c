@@ -49,6 +49,7 @@ DataType check_vec_literal(ASTNode* node, DataType expected) {
 
     // otherwise from the items: all one type, where num items may join real ones
     DataType types[count];
+    DataType element = TYPE_INFER;
     bool ok = true;
     for (int i = 0; i < count; i++) {
         types[i] = check_expression_expecting(items[i], TYPE_INFER);
@@ -57,13 +58,9 @@ DataType check_vec_literal(ASTNode* node, DataType expected) {
             report_error(line, "Item %d of the vec is zil: the call returns nothing", i + 1);
             ok = false;
         }
+        if (i == 0 || (!compare_types(element, types[i]) && compare_types(types[i], element))) element = types[i];
     }
     if (!ok) return TYPE_ERROR;
-
-    DataType element = types[0];
-    for (int i = 1; i < count; i++) {
-        if (!compare_types(element, types[i]) && compare_types(types[i], element)) element = types[i];
-    }
     for (int i = 0; i < count; i++) {
         if (!compare_types(element, types[i])) {
             report_error(line, "The items of a vec must have one type: item 1 is %s, item %d is %s",
