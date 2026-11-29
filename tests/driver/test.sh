@@ -399,17 +399,6 @@ expect_stdout "42 84"
 rm -rf std lib prog.w
 finish
 
-begin "examples/games: Pong builds (where raylib is installed)"
-if pkg-config --exists raylib 2>/dev/null; then
-    wl build "$ROOT/examples/games/pong.w" -o pong
-    expect_status 0
-    expect_file pong
-    rm -f pong
-else
-    echo "      (raylib isn't installed here: skipped)"
-fi
-finish
-
 begin "a local module and a standard one with the same name stay two modules"
 mkdir -p std lib
 printf 'fun which(): num\n    ret 7\n' > std/c.w
@@ -451,6 +440,19 @@ rm std/greet.c
 WLANG_STDLIB="$CASE/std" wl check prog.w
 expect_stderr "Error in $(cd std && pwd -P)/greet.w on line 2"
 rm -rf std prog.w
+finish
+
+begin "examples/games: Pong checks everywhere, and builds where raylib is installed"
+wl check "$ROOT/examples/games/pong.w"
+expect_status 0
+if pkg-config --exists raylib 2>/dev/null; then
+    wl build "$ROOT/examples/games/pong.w" -o pong
+    expect_status 0
+    expect_file pong
+    rm -f pong
+else
+    echo "      (raylib isn't installed here: build skipped)"
+fi
 finish
 
 begin "use raylib builds and links (where raylib is installed)"
