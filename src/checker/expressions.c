@@ -1,3 +1,5 @@
+#include <stdlib.h>
+#include <string.h>
 #include <limits.h>
 #include <math.h>
 
@@ -14,6 +16,11 @@ static DataType check_variable(ASTNode* node) {
     }
     node->data.variable.is_global = symbol->is_global;
     node->data.variable.is_ref = symbol->is_ref;
+    // a module's global by its plain name (`speed` in lib/util.w): codegen needs its real name
+    if (strcmp(symbol->name, node->data.variable.name) != 0) {
+        free(node->data.variable.name);
+        node->data.variable.name = strdup(symbol->name);
+    }
     return symbol->type;
 }
 

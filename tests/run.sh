@@ -5,6 +5,7 @@
 #   tests/run/**/NAME.w     must build (wlang build, C compiled with -Wall -Wextra -Werror) and run.
 #                           stdout must match NAME.out exactly; exit code must match
 #                           the "-- exit: N" line in NAME.w (default 0).
+#   (modules a test uses live in a folder named lib/, next to it: they aren't tests themselves)
 #   tests/errors/**/NAME.w  must fail `wlang check` (exit 1). Every "-- error: TEXT"
 #                           line must appear in stderr, and there must be no other
 #                           errors (catches cascades).
@@ -119,10 +120,10 @@ error_test() {
 
 while IFS= read -r src; do
     case "$src" in *"$FILTER"*) run_test "$src" ;; esac
-done < <(find tests/run -name '*.w' | sort)
+done < <(find tests/run -name '*.w' -not -path '*/lib/*' | sort)
 while IFS= read -r src; do
     case "$src" in *"$FILTER"*) error_test "$src" ;; esac
-done < <(find tests/errors -name '*.w' | sort)
+done < <(find tests/errors -name '*.w' -not -path '*/lib/*' | sort)
 
 echo
 echo "$pass passed, $fail failed"

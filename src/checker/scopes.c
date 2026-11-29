@@ -3,6 +3,8 @@
 #include <string.h>
 
 #include "checker/internal.h"
+#include "diagnostics.h"
+#include "names.h"
 
 // variables form a stack; each scope remembers where the stack stood when it opened.
 // scope_starts grows as needed: how deep blocks nest is limited by the parser
@@ -25,6 +27,7 @@ void init_scopes(void) {
 }
 
 void free_scopes(void) {
+    enter_module_of(NULL);
     while (variables != NULL) {
         Symbol* next = variables->next;
         free_symbol(variables);
@@ -84,13 +87,30 @@ bool declare_variable(const char* name, DataType type) {
     return true;
 }
 
+// the module whose code is being checked (NULL: the main file). Its globals are the ones a
+// plain name can mean there; the main file's globals mean nothing inside a module
+static char* current_module = NULL;
+
+void enter_module_of(const char* declared_name) {
+    free(current_module);
+    current_module = declared_name ? name_module(declared_name) : NULL;
+    diagnostics_set_module(current_module);
+}
+
 Symbol* lookup_variable(const char* name) {
+    // locals and parameters by their own name (the innermost first)
     for (Symbol* s = variables; s != NULL; s = s->next) {
-        if (strcmp(s->name, name) == 0) {
-            return s;
-        }
+        if (!s->is_global && strcmp(s->name, name) == 0) return s;
     }
-    return NULL;
+    // globals by the name this module gives them: `speed` in lib/util.w is lib.util.speed. A
+    // qualified name (util.speed, already lib.util.speed) is a global's own name
+    char* global_name = strchr(name, '.') ? name_qualified(NULL, name) : name_qualified(current_module, name);
+    Symbol* found = NULL;
+    for (Symbol* s = variables; s != NULL && !found; s = s->next) {
+        if (s->is_global && strcmp(s->name, global_name) == 0) found = s;
+    }
+    free(global_name);
+    return found;
 }
 
 // ==================== functions ====================

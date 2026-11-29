@@ -66,6 +66,12 @@ Implementation details (how the compiler does it) are not listed here.
 - **D6. Modules** (2026-11-26): `use name` loads `name.w` from the same folder (then the standard
   library); `use folder.name` loads `folder/name.w`. What a module defines is used qualified:
   `use math` then `math.sqrt(2)`. Bringing names in directly (`use math.sqrt`) may come later.
+  Details (2026-11-28, Claude's recommendations, approved): everything a module defines is
+  usable from outside (privacy may come later); its pods are qualified too (`shapes.Circle(r: 1)`,
+  `dec c: shapes.Circle`); its globals can be read and assigned (`config.speed = 3`); modules may
+  use each other (each file is loaded once); a missing file is an error until a standard library
+  exists. A module sees only what it defines and what it uses, not the main file's names; a `w()`
+  in a module is an ordinary function there.
 - **`:=` type inference** (2026-11-25): kept. The type is the type of the value, which the checker
   already computes; function signatures always spell out types, so inference stays local. A value with
   no type to take (a `zil` call, later an empty `[]`) is an error asking for the type.

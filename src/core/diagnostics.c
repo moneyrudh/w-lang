@@ -3,13 +3,26 @@
 #include <stdarg.h>
 
 #include "diagnostics.h"
+#include "names.h"
 
 #define MAX_ERRORS 5
 
 static int errors = 0;
 
+// the module file being worked on ("lib/util.w"), or NULL for the main file
+static char* current_file = NULL;
+
+void diagnostics_set_module(const char* module) {
+    free(current_file);
+    current_file = module ? module_file(module) : NULL;
+}
+
 void report_error(int line, const char* format, ...) {
-    if (line > 0) {
+    if (current_file && line > 0) {
+        fprintf(stderr, "Error in %s on line %d: ", current_file, line);
+    } else if (current_file) {
+        fprintf(stderr, "Error in %s: ", current_file);
+    } else if (line > 0) {
         fprintf(stderr, "Error on line %d: ", line);
     } else {
         fprintf(stderr, "Error: ");

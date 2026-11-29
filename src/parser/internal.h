@@ -58,6 +58,17 @@ ASTNode* parse_statement(void);
 // an indented block: statements up to the DEDENT that closes it
 ASTNode* parse_block(void);
 
+// ==================== modules (parser.c) ====================
+
+// after an IDENTIFIER (already eaten, its text in `name`, which this takes ownership of): when
+// it's a module this file uses and a '.' follows, the module's name joined with the next one
+// ("util.speed" -> "lib.util.speed"); otherwise name itself
+char* take_qualified(char* name);
+// in a module's file, the module's own name for something it defines or calls (takes ownership)
+char* in_this_module(char* name);
+// is `name` what this file calls a module it uses? (a variable can't be called that)
+bool is_module_name(const char* name);
+
 // ==================== expressions.c ====================
 
 ASTNode* parse_expression(void);

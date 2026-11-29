@@ -71,6 +71,7 @@ static void find_cycles(ASTNode* pod, PodVisit* visits) {
         int inner_index = (int)inner->data.pod.type - TYPE_USER_BASE;
         PodVisit* inner_visit = &visits[inner_index];
         if (inner_visit->state == IN_PROGRESS && !inner_visit->reported) {
+            enter_module_of(inner->data.pod.name);
             report_error(inner->location.line, "Pod '%s' contains itself, so it would never end",
                          inner->data.pod.name);
             inner_visit->reported = true;
@@ -89,6 +90,7 @@ static void find_cycles(ASTNode* pod, PodVisit* visits) {
 
 void declare_pods(ASTNode* pods) {
     for (ASTNode* pod = pods; pod; pod = pod->next) {
+        enter_module_of(pod->data.pod.name);
         if (user_type_pod(pod->data.pod.type)) {
             report_error(pod->location.line, "Pod '%s' already declared", pod->data.pod.name);
             continue;
@@ -97,6 +99,7 @@ void declare_pods(ASTNode* pods) {
     }
 
     for (ASTNode* pod = pods; pod; pod = pod->next) {
+        enter_module_of(pod->data.pod.name);
         if (user_type_pod(pod->data.pod.type) != pod) continue;   // a duplicate, reported above
         for (Parameter* f = pod->data.pod.fields; f; f = f->next) {
             int line = f->line;
@@ -118,6 +121,7 @@ void declare_pods(ASTNode* pods) {
     // cycles (one walk; every pod's type number is below TYPE_USER_BASE + user type count)
     int max_index = 0;
     for (ASTNode* pod = pods; pod; pod = pod->next) {
+        enter_module_of(pod->data.pod.name);
         int index = (int)pod->data.pod.type - TYPE_USER_BASE;
         if (index + 1 > max_index) max_index = index + 1;
     }
@@ -127,6 +131,7 @@ void declare_pods(ASTNode* pods) {
         return;
     }
     for (ASTNode* pod = pods; pod; pod = pod->next) {
+        enter_module_of(pod->data.pod.name);
         if (user_type_pod(pod->data.pod.type) != pod) continue;
         if (visits[(int)pod->data.pod.type - TYPE_USER_BASE].state == NOT_VISITED) {
             find_cycles(pod, visits);
@@ -136,6 +141,7 @@ void declare_pods(ASTNode* pods) {
     // too deep: reported once, at the outermost pod
     ASTNode* deepest = NULL;
     for (ASTNode* pod = pods; pod; pod = pod->next) {
+        enter_module_of(pod->data.pod.name);
         if (user_type_pod(pod->data.pod.type) != pod) continue;
         int depth = visits[(int)pod->data.pod.type - TYPE_USER_BASE].depth;
         if (depth > MAX_POD_DEPTH &&
@@ -144,6 +150,7 @@ void declare_pods(ASTNode* pods) {
         }
     }
     if (deepest) {
+        enter_module_of(deepest->data.pod.name);
         report_error(deepest->location.line, "Pod '%s' has pods nested %d deep inside it; the limit is %d",
                      deepest->data.pod.name, visits[(int)deepest->data.pod.type - TYPE_USER_BASE].depth,
                      MAX_POD_DEPTH);

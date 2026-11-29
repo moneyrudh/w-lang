@@ -42,6 +42,10 @@ void pop_scope(void);
 bool declare_variable(const char* name, DataType type);
 Symbol* lookup_variable(const char* name);
 
+// checking what `declared_name` (a function, global or pod) belongs to: the file errors are
+// reported in, and the globals a plain name means. NULL: the main file
+void enter_module_of(const char* declared_name);
+
 // false if a function with this name already exists
 bool declare_function(ASTNode* function);
 FunctionSymbol* lookup_function(const char* name);

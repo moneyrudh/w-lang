@@ -16,8 +16,36 @@ Legend: ✅ works end-to-end (transpiles, compiles with the C compiler, runs cor
 | Functions in any order | ✅ | The checker collects every signature before checking bodies, so calls may come before definitions (including mutual recursion) |
 | Name mangling (`x` → `W__x_v`, `f` → `W__f_f`) | ✅ | Lets W names like `main` coexist with C |
 | Global variables (`dec` at top level) | ✅ | Visible in every function, wherever they're declared in the file; any function can assign them. The value must be a constant (literals and operators; no variables, calls or text operations, and no integer division by zero), because it's set before any function runs. `dec g := 5` works too. A local may shadow a global |
-| `use` imports | 💭 | Token exists, nothing parses it |
+| `use` modules | ✅ | See §1a |
 | Macros, namespaces | 💭 | Listed as top-level constructs in early drafts |
+
+## 1a. Modules
+
+```
+-- lib/shapes.w
+pod Circle
+    r: real
+
+fun area(c: Circle): real
+    ret 3.14 * c.r * c.r
+
+-- main.w
+use lib.shapes
+
+fun w(): num
+    dec c := shapes.Circle(r: 2)
+    log(shapes.area(c))
+    ret 0
+```
+
+| Feature | Status | Notes |
+|---|---|---|
+| `use name`, `use folder.name` | ✅ | D6. Loads `name.w` / `folder/name.w` from the using file's folder (subfolders only). `use` lines go first in a file. Each file is loaded once, so modules may use each other. A missing file is an error (no standard library yet) |
+| Qualified names: `shapes.area(c)`, `shapes.Circle(r: 2)`, `dec c: shapes.Circle`, `config.speed = 3` | ✅ | Everything a module defines (functions, pods, globals) is used by the last part of its name. Its globals can be read, assigned and passed with `ref` |
+| Inside a module | ✅ | Its own names are plain (`area`, `Circle`); it sees only what it defines and what it uses itself, never the main file's names. Its `w()` is an ordinary function (`a.w()`): only the main file's `w()` starts the program |
+| Errors in a module's file | ✅ | Name the file: `Error in lib/shapes.w on line 3: ...` |
+| Errors | ✅ | A missing module, `use` after other declarations, two used modules with the same last name, a variable named like a used module |
+| `use math.sqrt` (a name brought in directly), privacy | 💭 | |
 
 ## 2. Block syntax
 

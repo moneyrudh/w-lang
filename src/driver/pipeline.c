@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <errno.h>
 
@@ -10,8 +11,101 @@
 #include "codegen.h"
 #include "diagnostics.h"
 #include "user_types.h"
+#include "names.h"
 #include "language/type_registry.h"
 #include "language/token_registry.h"
+
+// ==================== modules ====================
+
+// one file's program: lexed and parsed on its own (the lexer starts fresh for each file)
+static ASTNode* parse_file(FILE* input, const char* module) {
+    yyin = input;
+    parser_set_module(module);
+    diagnostics_set_module(module);
+    ASTNode* program = parse();
+    lexer_cleanup();
+    return program;
+}
+
+// a's list, then b's (b is emptied)
+static ASTNode* append_list(ASTNode* a, ASTNode** b) {
+    ASTNode* joined = a;
+    if (!a) {
+        joined = *b;
+    } else {
+        ASTNode* last = a;
+        while (last->next) last = last->next;
+        last->next = *b;
+    }
+    *b = NULL;
+    return joined;
+}
+
+static bool loaded(char** modules, int count, const char* module) {
+    for (int i = 0; i < count; i++) {
+        if (strcmp(modules[i], module) == 0) return true;
+    }
+    return false;
+}
+
+// every module the program uses, and the ones they use, each file once: their functions,
+// globals and pods join the program's (with their module's names, so nothing clashes).
+// A module's file is its id's path from the main file's folder: lib.util is lib/util.w
+static void load_modules(ASTNode* program, const char* input_path) {
+    const char* slash = strrchr(input_path, '/');
+    int folder_length = slash ? (int)(slash - input_path) + 1 : 0;
+
+    char** modules = NULL;
+    int count = 0, capacity = 0;
+    UseLine* pending = program->data.program.uses;   // the queue: each file's use lines in turn
+    UseLine** queue_end = &program->data.program.uses;
+    while (*queue_end) queue_end = &(*queue_end)->next;
+
+    for (UseLine* use = pending; use; use = use->next) {
+        if (loaded(modules, count, use->module)) continue;
+        if (count == capacity) {
+            capacity = capacity ? capacity * 2 : 8;
+            modules = realloc(modules, sizeof(char*) * (size_t)capacity);
+            if (!modules) {
+                fprintf(stderr, "Out of memory\n");
+                exit(1);
+            }
+        }
+        modules[count++] = use->module;
+
+        char* file = module_file(use->module);
+        size_t path_size = (size_t)folder_length + strlen(file) + 1;
+        char* path = malloc(path_size);
+        if (!path) {
+            fprintf(stderr, "Out of memory\n");
+            exit(1);
+        }
+        snprintf(path, path_size, "%.*s%s", folder_length, input_path, file);
+        FILE* input = fopen(path, "r");
+        if (!input) {
+            diagnostics_set_module(use->from);
+            report_error(use->line, "No module '%s': there's no file %s", use->written, file);
+            free(path);
+            free(file);
+            continue;
+        }
+        ASTNode* module = parse_file(input, use->module);
+        fclose(input);
+        free(path);
+        free(file);
+        if (!module) continue;
+
+        program->data.program.functions = append_list(program->data.program.functions, &module->data.program.functions);
+        program->data.program.globals = append_list(program->data.program.globals, &module->data.program.globals);
+        program->data.program.pods = append_list(program->data.program.pods, &module->data.program.pods);
+        // its use lines go to the end of the queue
+        *queue_end = module->data.program.uses;
+        module->data.program.uses = NULL;
+        while (*queue_end) queue_end = &(*queue_end)->next;
+        free_ast(module);
+    }
+    free(modules);
+}
 
 bool transpile(const char* input_path, FILE* output) {
     FILE* input = fopen(input_path, "r");
@@ -23,13 +117,18 @@ bool transpile(const char* input_path, FILE* output) {
     type_registry_init();
     token_registry_init();
 
-    // lex + parse -> check -> generate. Each stage runs only if the ones before it
-    // reported no errors, so a syntax error never cascades into type errors.
-    yyin = input;
-    ast = parse();
+    // lex + parse (the main file, then the modules it uses) -> check -> generate. Each stage
+    // runs only if the ones before it reported no errors, so a syntax error never cascades
+    // into type errors.
+    ast = parse_file(input, NULL);
+    fclose(input);
+    if (ast) {
+        load_modules(ast, input_path);
+    }
     if (ast && error_count() == 0) {
         check_program(ast);
     }
+    diagnostics_set_module(NULL);
     if (ast && error_count() == 0 && output) {
         generate_code(output, ast);
     }
@@ -41,8 +140,7 @@ bool transpile(const char* input_path, FILE* output) {
 
     free_ast(ast);
     ast = NULL;
-    lexer_cleanup();
-    fclose(input);
+    parser_set_module(NULL);
 
     token_registry_cleanup();
     type_registry_cleanup();

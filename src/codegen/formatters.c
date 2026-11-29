@@ -5,6 +5,7 @@
 #include "codegen/internal.h"
 #include "codegen/c_syntax.h"
 #include "language/type_registry.h"
+#include "names.h"
 
 // ==================== mangling helper ====================
 
@@ -14,9 +15,12 @@ const char* mangle_identifier(const char* w_name, bool is_function) {
         return C_MAIN;
     }
 
-    // Mangle: W__name_v (variables) or W__name_f (functions)
+    // Mangle: W__name_v (variables) or W__name_f (functions); a module's name without its dots
+    // (W__3lib4util_speed_v, names.h)
     static char buffer[512];
-    snprintf(buffer, sizeof(buffer), "W__%s_%c", w_name, is_function ? 'f' : 'v');
+    char c_part[480];
+    name_for_c(w_name, c_part, sizeof(c_part));
+    snprintf(buffer, sizeof(buffer), "W__%s_%c", c_part, is_function ? 'f' : 'v');
     return buffer;
 }
 

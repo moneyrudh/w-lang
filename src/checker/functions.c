@@ -10,6 +10,7 @@
 void declare_functions(ASTNode* functions) {
     for (ASTNode* function = functions; function != NULL; function = function->next) {
         int line = function->location.line;
+        enter_module_of(function->data.function.name);
         check_type_known(&function->data.function.return_type, line);
         for (Parameter* p = function->data.function.parameters; p; p = p->next) {
             check_type_known(&p->type, line);

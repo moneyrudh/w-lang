@@ -1,3 +1,5 @@
+#include <stdlib.h>
+#include <string.h>
 #include <limits.h>
 
 #include "checker.h"
@@ -218,6 +220,11 @@ static void check_assignment(ASTNode* node) {
         return;
     }
     node->data.assignment.target_is_ref = symbol->is_ref;
+    if (strcmp(symbol->name, target) != 0) {   // a module's global by its plain name
+        free(node->data.assignment.target);
+        node->data.assignment.target = strdup(symbol->name);
+        target = node->data.assignment.target;
+    }
 
     // a.b[i].c = value: the type of that place
     DataType target_type = symbol->type;

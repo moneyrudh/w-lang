@@ -29,6 +29,11 @@ static Parameter* parse_parameter_list(int* param_count) {
         char* param_name = strdup(yylval.string);
         int param_line = token_line;
         eat(IDENTIFIER);
+        if (is_module_name(param_name)) {
+            char error_msg[160];
+            snprintf(error_msg, sizeof(error_msg), "'%s' is the name of a module this file uses: pick another name", param_name);
+            parser_error(error_msg);
+        }
 
         // expect colon
         if (token != COLON) {

@@ -167,8 +167,10 @@ static ASTNode* parse_factor(void) {
             {
                 char* name = strdup(yylval.string);
                 eat(IDENTIFIER);
+                name = take_qualified(name);   // util.speed, util.f(), shapes.Circle(r: 1)
 
                 // a name followed by '(' is a call (or a pod value), otherwise a variable
+                if (token == LPAREN) name = in_this_module(name);
                 ASTNode* node = (token == LPAREN)
                     ? parse_function_call(name, loc)
                     : create_variable_node(name, loc);

@@ -53,7 +53,7 @@ Status: ✅ done · 🔨 in progress · ⏳ next · ⬜ later · ❓ blocked on 
 12. ✅ **Small fixes from reviews:** `fun w()` without a return type exits with 0; `w()` must return `num`
    or nothing and takes no parameters; unused parameters don't make the generated C warn.
 
-## Step 3 — Data 🔨
+## Step 3 — Data ✅
 
 1. ✅ **Pods** (D3, D13). Declarations, values with field names, reading and assigning fields,
    passing and returning (copied), nested pods, globals, `log` printing a pod.
@@ -66,7 +66,7 @@ Status: ✅ done · 🔨 in progress · ⏳ next · ⬜ later · ❓ blocked on 
 4. ✅ **`vec`** (D4, D14, D15). `vec[T]` for any T, literals, indexing with a bounds check that
    stops the program with a trace, copy-on-write, `add` / `pop` / `add_front` / `pop_front` / `len`.
 5. ✅ **`loop x in v`** (D5), with `loop i, x in v`.
-6. ⬜ **Modules** (D6): `use name`, `use folder.name`, qualified names.
+6. ✅ **Modules** (D6): `use name`, `use folder.name`, qualified names.
 
 ## Step 4 — Games ⬜
 
