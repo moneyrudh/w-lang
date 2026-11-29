@@ -7,6 +7,31 @@
 
 // ==================== signatures ====================
 
+// ext fun (D7): only values that mean the same in C cross: num (int), real (float), bool, and a
+// str argument (const char*: C reads it during the call, W keeps it). It returns one of the
+// first three, or nothing. No ref, pods or vecs yet
+static bool crosses_to_c(DataType type) {
+    return type == TYPE_NUM || type == TYPE_REAL || type == TYPE_BOOL;
+}
+
+static void check_ext_signature(ASTNode* function) {
+    int line = function->location.line;
+    const char* name = function->data.function.c_name;
+    for (Parameter* p = function->data.function.parameters; p; p = p->next) {
+        if (p->is_ref) {
+            report_error(line, "ext fun %s: parameter '%s' can't be a ref (C gets values: num, real, bool, str)",
+                         name, p->name);
+        } else if (p->type != TYPE_ERROR && !crosses_to_c(p->type) && p->type != TYPE_STR) {
+            report_error(line, "ext fun %s: parameter '%s' is %s, which C can't take (num, real, bool, str)",
+                         name, p->name, get_wlang_type_from_enum(p->type));
+        }
+    }
+    DataType ret = function->data.function.return_type;
+    if (ret != TYPE_ERROR && ret != TYPE_ZIL && !crosses_to_c(ret)) {
+        report_error(line, "ext fun %s can't return %s (num, real, bool, or nothing)", name, get_wlang_type_from_enum(ret));
+    }
+}
+
 void declare_functions(ASTNode* functions) {
     for (ASTNode* function = functions; function != NULL; function = function->next) {
         int line = function->location.line;
@@ -15,6 +40,7 @@ void declare_functions(ASTNode* functions) {
         for (Parameter* p = function->data.function.parameters; p; p = p->next) {
             check_type_known(&p->type, line);
         }
+        if (function->data.function.c_name) check_ext_signature(function);
         if (find_pod(function->data.function.name)) {
             report_error(line, "'%s' is already a pod's name", function->data.function.name);
         } else if (!declare_function(function)) {
@@ -91,6 +117,8 @@ static bool always_returns(ASTNode* statements) {
 }
 
 void check_function(ASTNode* function) {
+    if (function->data.function.c_name) return;   // an ext fun: no body (its signature is checked above)
+
     const char* name = function->data.function.name;
     DataType return_type = function->data.function.return_type;
     int line = function->location.line;
@@ -206,6 +234,7 @@ DataType check_call(ASTNode* node) {
     }
 
     ASTNode* function = symbol->function;
+    node->data.function_call.ext_name = function->data.function.c_name;   // NULL for a W function
     int param_count = function->data.function.param_count;
     if (arg_count != param_count) {
         report_error(line, "Function '%s' takes %d argument%s, got %d",

@@ -18,6 +18,10 @@ static ASTNode* find_entry_point(ASTNode* functions) {
 // w() becomes C's main(): no parameters, and its result is the exit code (none means 0)
 static void check_entry_point(ASTNode* entry) {
     int line = entry->location.line;
+    if (entry->data.function.c_name) {
+        report_error(line, "The entry point w() is the program's own: it can't be an ext fun");
+        return;
+    }
     if (entry->data.function.param_count > 0) {
         report_error(line, "The entry point w() takes no parameters");
     }

@@ -101,6 +101,8 @@ ASTNode* parse_pod(void);
 // ==================== functions.c ====================
 
 ASTNode* parse_function(void);
+// after 'ext': `fun ...` (a C function), or NULL after reporting anything else
+ASTNode* parse_ext_function(void);
 
 // '(' argument, ... ')': a malloc'd array (NULL when empty) the caller owns, with its count in
 // arg_count. An argument is `value` or `name: value` (for pod values); the names come back in

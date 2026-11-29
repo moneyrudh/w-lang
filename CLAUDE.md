@@ -9,7 +9,7 @@ Each stage is a folder under `src/`. Its public API is one header in `include/` 
 - `src/main.c` — The `wlang` command: parses arguments and runs `run` / `build` / `check` (`include/version.h` holds the version)
 - `src/driver/` — What the commands are built from (`include/driver.h`):
   - `pipeline.c` — `transpile()`: lex → parse → check → codegen, including registry setup. It parses the main file, then every module its `use` lines name (each file once), and merges their functions, globals and pods into one program
-  - `toolchain.c` — Calling the C compiler (`$CC`, else `cc`), running the program, temp directories
+  - `toolchain.c` — Calling the C compiler (`$CC`, else `cc`) with the program's `ext lib` libraries (flags from `pkg-config`, else `-lname`), running the program, temp directories
 - `src/core/ast.c` — AST node creation and memory management (`include/ast.h`). Constructors only build nodes; they never look names up or report errors. `include/types.h` holds the shared enums: `TokenType`, `DataType`, `NodeType`, `OperatorType`, plus shared structs
 - `src/core/user_types.c` — Types a program defines (pods) or builds (`vec[T]`), numbered from `TYPE_USER_BASE` so they're still a `DataType` (`include/user_types.h`). The type registry's lookups fall back to it
 - `src/core/names.c` — Module-qualified names (`include/names.h`): what a module defines is named `module.name` (`lib.util.speed`, the module being its path from the main file's folder); the parser qualifies a module's own declarations, calls and types, the checker resolves a module's globals, and `name_for_c()` turns qualified names into C names that can't collide with plain ones
@@ -29,7 +29,7 @@ Each stage is a folder under `src/`. Its public API is one header in `include/` 
   - `checker.c` — Entry point, the two passes, entry point check
   - `expressions.c` — `check_expression()`: sets `node->expr_type`
   - `statements.c` — `dec`, assignment, `log`, blocks (`check_block()` opens a scope)
-  - `functions.c` — Signatures, bodies and return checks, calls (argument count and types)
+  - `functions.c` — Signatures, bodies and return checks, calls (argument count and types), `ext fun` signatures (what can cross to C)
   - `control_flow.c` — Conditions, loops, `skip`/`stop` placement
   - `scopes.c` — Scoped variable table (`push_scope`/`pop_scope`) and function table
   - `pods.c` — Pod declarations (fields, cycles), unknown type names, field access, pod values

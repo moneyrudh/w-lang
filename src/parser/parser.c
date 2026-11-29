@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <ctype.h>
 
 #include "lexer.h"
 #include "parser.h"
@@ -417,6 +418,37 @@ static UseLine* parse_use(void) {
     return use;
 }
 
+// lib "name", after 'ext'. The name goes to the C linker (and pkg-config), so it's only
+// letters, digits and _ . + -
+static ExtLibrary* parse_ext_library(void) {
+    eat(IDENTIFIER);   // lib
+    if (token != STRING_LITERAL) {
+        parser_error("Expected the library's name after 'ext lib' (ext lib \"raylib\")");
+        skip_rest_of_line();
+        return NULL;
+    }
+    const char* name = yylval.string;
+    bool ok = name[0] != '\0' && name[0] != '-';
+    for (const char* c = name; *c && ok; c++) {
+        ok = isalnum((unsigned char)*c) || *c == '_' || *c == '.' || *c == '+' || *c == '-';
+    }
+    if (!ok) {
+        parser_error("A library's name is letters, digits and _ . + - (ext lib \"raylib\")");
+        skip_rest_of_line();
+        return NULL;
+    }
+    ExtLibrary* library = malloc(sizeof(ExtLibrary));
+    if (!library) {
+        fprintf(stderr, "Out of memory\n");
+        exit(1);
+    }
+    library->name = copy_text(name);
+    library->next = NULL;
+    eat(STRING_LITERAL);
+    expect_end_of_statement();
+    return library;
+}
+
 ASTNode* parse(void) {
     prev_token = NEWLINE;
     tokens_consumed = statement_start = 0;
@@ -503,10 +535,36 @@ ASTNode* parse(void) {
             continue;
         }
 
+        // ext lib "raylib": a C library to link with
+        if (token == EXT) {
+            eat(EXT);
+            if (token == IDENTIFIER && strcmp(yylval.string, "lib") == 0) {
+                ExtLibrary* library = parse_ext_library();
+                if (in_panic()) recover();
+                if (library) {
+                    library->next = program->data.program.libraries;
+                    program->data.program.libraries = library;
+                }
+                continue;
+            }
+            // ext fun ...: a C function, listed with the others
+            ASTNode* function = parse_ext_function();
+            if (in_panic()) recover();
+            if (!function) continue;
+            function->data.function.name = in_this_module(function->data.function.name);
+            if (last_function == NULL) {
+                program->data.program.functions = function;
+            } else {
+                last_function->next = function;
+            }
+            last_function = function;
+            continue;
+        }
+
         if (token != FUN) {
             char error_msg[100];
             snprintf(error_msg, sizeof(error_msg),
-                "Unexpected %s at top level. Expected 'fun', 'dec' or 'pod'.",
+                "Unexpected %s at top level. Expected 'fun', 'dec', 'pod' or 'ext'.",
                 token_registry_describe(token));
             parser_error(error_msg);
             recover();

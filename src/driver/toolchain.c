@@ -7,6 +7,7 @@
 #include <unistd.h>
 #include <dirent.h>
 #include <sys/wait.h>
+#include <fcntl.h>
 
 #include "driver.h"
 
@@ -64,12 +65,105 @@ static int spawn_and_wait(char* const argv[], bool search_path) {
     return WEXITSTATUS(status);
 }
 
-bool compile_c(const char* cc, const char* c_path, const char* exe_path) {
+// ==================== libraries ====================
+
+// a growing argv
+typedef struct {
+    char** items;
+    int count, capacity;
+} Args;
+
+static void add_arg(Args* args, const char* arg) {
+    if (args->count + 1 >= args->capacity) {
+        args->capacity = args->capacity ? args->capacity * 2 : 16;
+        args->items = realloc(args->items, sizeof(char*) * (size_t)args->capacity);
+        if (!args->items) {
+            fprintf(stderr, "Out of memory\n");
+            exit(1);
+        }
+    }
+    args->items[args->count] = strdup(arg);
+    if (!args->items[args->count]) {
+        fprintf(stderr, "Out of memory\n");
+        exit(1);
+    }
+    args->count++;
+    args->items[args->count] = NULL;
+}
+
+static void free_args(Args* args) {
+    for (int i = 0; i < args->count; i++) free(args->items[i]);
+    free(args->items);
+}
+
+// `pkg-config --cflags --libs name`, its words added to args. false (nothing added) when
+// pkg-config isn't there or doesn't know the library. No shell runs: the name goes as one argument
+static bool add_pkg_config_flags(Args* args, const char* name) {
+    int fds[2];
+    if (pipe(fds) != 0) return false;
+    posix_spawn_file_actions_t actions;
+    posix_spawn_file_actions_init(&actions);
+    posix_spawn_file_actions_adddup2(&actions, fds[1], STDOUT_FILENO);
+    posix_spawn_file_actions_addclose(&actions, fds[0]);
+    posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0);
+    char* argv[] = { "pkg-config", "--cflags", "--libs", (char*)name, NULL };
+    pid_t pid;
+    int spawned = posix_spawnp(&pid, argv[0], &actions, NULL, argv, environ);
+    posix_spawn_file_actions_destroy(&actions);
+    close(fds[1]);
+    if (spawned != 0) {
+        close(fds[0]);
+        return false;
+    }
+
+    char* output = NULL;
+    size_t length = 0;
+    char chunk[512];
+    ssize_t got;
+    while ((got = read(fds[0], chunk, sizeof(chunk))) > 0) {
+        char* grown = realloc(output, length + (size_t)got + 1);
+        if (!grown) {
+            fprintf(stderr, "Out of memory\n");
+            exit(1);
+        }
+        output = grown;
+        memcpy(output + length, chunk, (size_t)got);
+        length += (size_t)got;
+        output[length] = '\0';
+    }
+    close(fds[0]);
+    int status;
+    bool ok = waitpid(pid, &status, 0) == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0 && output;
+    if (ok) {
+        for (char* word = strtok(output, " \t\n"); word; word = strtok(NULL, " \t\n")) add_arg(args, word);
+    }
+    free(output);
+    return ok;
+}
+
+bool compile_c(const char* cc, const char* c_path, const char* exe_path, const Libraries* libraries) {
     // -O2: W programs (games especially) run much faster. The generated C is written so the
     // optimizer can't change what the program does: num arithmetic is defined (D11) and every
     // loop is `while (true)` with its condition inside (codegen/control_flow.c)
-    char* argv[] = { (char*)cc, "-O2", (char*)c_path, "-o", (char*)exe_path, NULL };
-    int code = spawn_and_wait(argv, true);
+    Args args = { 0 };
+    const char* start[] = { cc, "-O2", c_path, "-o", exe_path };
+    for (size_t i = 0; i < sizeof(start) / sizeof(start[0]); i++) add_arg(&args, start[i]);
+    // ext lib: what pkg-config says (Homebrew's libraries are outside the default paths), else -lname
+    for (int i = 0; libraries && i < libraries->count; i++) {
+        if (!add_pkg_config_flags(&args, libraries->names[i])) {
+            size_t size = strlen(libraries->names[i]) + sizeof("-l");
+            char* flag = malloc(size);
+            if (!flag) {
+                fprintf(stderr, "Out of memory\n");
+                exit(1);
+            }
+            snprintf(flag, size, "-l%s", libraries->names[i]);
+            add_arg(&args, flag);
+            free(flag);
+        }
+    }
+    int code = spawn_and_wait(args.items, true);
+    free_args(&args);
 
     if (code == -1) {
         if (errno == ENOENT) {
@@ -80,7 +174,11 @@ bool compile_c(const char* cc, const char* c_path, const char* exe_path) {
         return false;
     }
     if (code != 0) {
-        fprintf(stderr, "wlang: the C compiler rejected the generated code. This is a bug in wlang, please report it.\n");
+        if (libraries && libraries->count > 0) {
+            fprintf(stderr, "wlang: the C compiler failed. If it's about a library (ext lib), check it's installed.\n");
+        } else {
+            fprintf(stderr, "wlang: the C compiler rejected the generated code. This is a bug in wlang, please report it.\n");
+        }
         return false;
     }
     return true;

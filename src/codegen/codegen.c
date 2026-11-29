@@ -57,9 +57,11 @@ static void generate_program(FILE* output, ASTNode* node, int indent_level) {
     }
     set_in_global_value(false);
 
-    // emit forward declarations for all non-w functions
+    // emit forward declarations for all non-w functions (an ext fun's is all there is of it)
     for (ASTNode* function = node->data.program.functions; function != NULL; function = function->next) {
-        if (!is_entry_point(function)) {
+        if (function->data.function.c_name) {
+            generate_ext_declaration(output, function);
+        } else if (!is_entry_point(function)) {
             generate_function_declaration(output, function);
         }
     }
@@ -67,7 +69,7 @@ static void generate_program(FILE* output, ASTNode* node, int indent_level) {
 
     // emit definitions for all non-w functions
     for (ASTNode* function = node->data.program.functions; function != NULL; function = function->next) {
-        if (!is_entry_point(function)) {
+        if (!is_entry_point(function) && !function->data.function.c_name) {
             generate_function(output, function, indent_level);
             fprintf(output, C_NEWLINE);
         }

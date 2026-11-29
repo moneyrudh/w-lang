@@ -252,12 +252,18 @@ void generate_function_call(FILE* output, ASTNode* node, int indent_level) {
         emit_indent(output, indent_level);
     }
 
-    // the call's line goes first, for traces (formatters.c: every W function takes it)
-    fprintf(output, "%s" C_LPAREN "%d", mangle_identifier(node->data.function_call.name, true),
-            node->location.line);
+    // the call's line goes first, for traces (formatters.c: every W function takes it). An ext
+    // fun is C's own: its C name, its arguments only
+    const char* ext = node->data.function_call.ext_name;
+    if (ext) {
+        fprintf(output, "%s" C_LPAREN, ext);
+    } else {
+        fprintf(output, "%s" C_LPAREN "%d", mangle_identifier(node->data.function_call.name, true),
+                node->location.line);
+    }
     bool* refs = node->data.function_call.arg_is_ref;
     for (int i = 0; i < node->data.function_call.arg_count; i++) {
-        fprintf(output, C_COMMA);
+        if (i > 0 || !ext) fprintf(output, C_COMMA);
         if (refs && refs[i]) {
             // ref: the caller's variable's address, &(W__b_v.W__pos_m)
             fprintf(output, C_ADDRESS_OF C_LPAREN);

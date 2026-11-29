@@ -6,18 +6,28 @@
 
 // ==================== pipeline.c ====================
 
+// the C libraries a program links with (its files' `ext lib` lines)
+typedef struct {
+    char** names;
+    int count;
+} Libraries;
+
+void libraries_free(Libraries* libraries);
+
 // lex, parse and check input_path, then generate C into output (skipped when output
-// is NULL). Errors go to stderr. Returns true if none were reported.
+// is NULL). Errors go to stderr. Returns true if none were reported. When libraries isn't
+// NULL, it's filled with the libraries to link (free them with libraries_free).
 // Call at most once per process: the lexer and diagnostics keep global state.
-bool transpile(const char* input_path, FILE* output);
+bool transpile(const char* input_path, FILE* output, Libraries* libraries);
 
 // ==================== toolchain.c ====================
 
 // $CC, else "cc"
 const char* default_c_compiler(void);
 
-// runs `cc c_path -o exe_path`. Returns false after explaining why on stderr
-bool compile_c(const char* cc, const char* c_path, const char* exe_path);
+// runs `cc -O2 c_path -o exe_path`, linked with the libraries (their flags from pkg-config when
+// it knows them, else -lname). libraries may be NULL. Returns false after explaining why on stderr
+bool compile_c(const char* cc, const char* c_path, const char* exe_path, const Libraries* libraries);
 
 // runs path with args (argv[0] is set to path), waits, and returns its exit code:
 // 128 + N if signal N killed it, -1 if it couldn't be started
