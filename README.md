@@ -24,22 +24,16 @@ $ wlang squares.w
 3 squared is 9
 ```
 
-`wlang build squares.w --emit-c` keeps the generated C next to the executable:
+`wlang build squares.w --emit-c` keeps the generated C next to the executable.
 
-```c
-int W__square_f(int W__n_v) {
-    return W__n_v * W__n_v;
-}
+## Games
 
-int main(void) {
-    int W__i_v = 0;
-    while (W__i_v < 3) {
-        W__i_v = W__i_v + 1;
-        int W__sq_v = W__square_f(W__i_v);
-        printf("%d squared is %d\n", W__i_v, W__sq_v);
-    }
-    return 0;
-}
+W programs can open a window and draw with [raylib](https://www.raylib.com), from the standard
+library (`use raylib`). Pong is in [`examples/games/pong.w`](examples/games/pong.w):
+
+```bash
+brew install raylib
+wlang run examples/games/pong.w      # left: W / S, right: up / down, first to 5
 ```
 
 ## Install

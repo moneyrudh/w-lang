@@ -399,6 +399,17 @@ expect_stdout "42 84"
 rm -rf std lib prog.w
 finish
 
+begin "examples/games: Pong builds (where raylib is installed)"
+if pkg-config --exists raylib 2>/dev/null; then
+    wl build "$ROOT/examples/games/pong.w" -o pong
+    expect_status 0
+    expect_file pong
+    rm -f pong
+else
+    echo "      (raylib isn't installed here: skipped)"
+fi
+finish
+
 begin "a local module and a standard one with the same name stay two modules"
 mkdir -p std lib
 printf 'fun which(): num\n    ret 7\n' > std/c.w
