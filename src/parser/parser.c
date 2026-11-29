@@ -267,7 +267,7 @@ static ASTNode* parse_one_statement(void) {
         case IDENTIFIER: {
             char* name = strdup(yylval.string);
             eat(IDENTIFIER);
-            name = take_qualified(name);   // util.speed = 3, util.reset()
+            name = take_qualified(name, loc);   // util.speed = 3, util.reset()
             int length = written_length;
 
             ASTNode* node = NULL;
@@ -339,8 +339,14 @@ void parser_set_module(const char* module) {
     parser_module = module ? name_qualified(NULL, module) : NULL;
 }
 
+static bool w_calls_allowed = false;
+
+void parser_allow_w_calls(bool allowed) {
+    w_calls_allowed = allowed;
+}
+
 bool in_a_module(void) {
-    return parser_module != NULL;
+    return parser_module != NULL || w_calls_allowed;
 }
 
 bool is_module_name(const char* name) {
@@ -352,7 +358,7 @@ bool is_module_name(const char* name) {
 
 int written_length = 0;
 
-char* take_qualified(char* name) {
+char* take_qualified(char* name, SourceLocation start) {
     written_length = (int)strlen(name);
     if (token != DOT) return name;
     UseLine* use = NULL;
@@ -368,7 +374,9 @@ char* take_qualified(char* name) {
         return name;
     }
     const char* last = token == MAIN ? token_registry_get_lexeme(MAIN) : yylval.string;
-    written_length = (int)(strlen(name) + 1 + strlen(last));   // util . speed
+    if (token_line == start.line && token_column > start.column) {   // util.speed, util . speed
+        written_length = token_column + (int)strlen(last) - start.column;
+    }
     char* qualified = name_qualified(use->module, last);
     eat(token);
     free(name);

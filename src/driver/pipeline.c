@@ -283,7 +283,12 @@ static void collect_libraries(ASTNode* program, Libraries* libraries) {
 static const char* current_main_path = NULL;
 
 char* module_source_path(const char* module) {
-    if (!module) return realpath(current_main_path, NULL);
+    if (!module) {
+        char* path = realpath(current_main_path, NULL);
+        if (path || current_main_path[0] == '/') return path ? path : strdup(current_main_path);
+        char folder[PATH_MAX];   // not on disk yet (a new file): its path from here
+        return getcwd(folder, sizeof(folder)) ? join3(folder, "/", current_main_path) : strdup(current_main_path);
+    }
     const char* std_path = std_module_path(module);
     if (std_path) return name_qualified(NULL, std_path);
     char* file = module_file(module);
@@ -297,9 +302,12 @@ char* module_source_path(const char* module) {
 
 // one run: the main file (from input, or from source when it's not NULL), its modules, the
 // checker; then C into output (NULL: none), or the checked program to inspect
-static bool run(const char* input_path, const char* source, FILE* output, Libraries* libraries,
-                void (*inspect)(ASTNode* program, void* data), void* data) {
-    FILE* input = source ? fmemopen((void*)source, strlen(source), "r") : fopen(input_path, "r");
+static bool run(const char* input_path, const char* source, size_t source_length, FILE* output,
+                Libraries* libraries, void (*inspect)(ASTNode* program, void* data), void* data) {
+    // the editor's text, all of it (a NUL byte is text too); an empty one is an empty file
+    FILE* input = !source ? fopen(input_path, "r")
+                : source_length == 0 ? fopen("/dev/null", "r")
+                : fmemopen((void*)source, source_length, "r");
     if (!input) {
         fprintf(stderr, "wlang: can't open '%s': %s\n", input_path, strerror(errno));
         return false;
@@ -368,10 +376,14 @@ static bool run(const char* input_path, const char* source, FILE* output, Librar
 }
 
 bool transpile(const char* input_path, FILE* output, Libraries* libraries) {
-    return run(input_path, NULL, output, libraries, NULL, NULL);
+    return run(input_path, NULL, 0, output, libraries, NULL, NULL);
 }
 
-bool analyze(const char* path, const char* source, void (*inspect)(ASTNode* program, void* data), void* data) {
+bool analyze(const char* path, const char* source, size_t length, void (*inspect)(ASTNode* program, void* data),
+             void* data) {
     checker_require_entry_point(false);
-    return run(path, source, NULL, NULL, inspect, data);
+    parser_allow_w_calls(true);   // a module's file, checked on its own, may call its w()
+    bool ok = run(path, source, length, NULL, NULL, inspect, data);
+    parser_allow_w_calls(false);
+    return ok;
 }

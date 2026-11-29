@@ -177,7 +177,7 @@ static ASTNode* parse_factor(void) {
             {
                 char* name = strdup(token == MAIN ? token_registry_get_lexeme(MAIN) : yylval.string);
                 eat(token);   // IDENTIFIER, or a module's MAIN
-                name = take_qualified(name);   // util.speed, util.f(), shapes.Circle(r: 1)
+                name = take_qualified(name, loc);   // util.speed, util.f(), shapes.Circle(r: 1)
 
                 // a name followed by '(' is a call (or a pod value), otherwise a variable
                 if (token == LPAREN) name = in_this_module(name);

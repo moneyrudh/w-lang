@@ -26,7 +26,8 @@ bool transpile(const char* input_path, FILE* output, Libraries* libraries);
 // for the editor: checks path (its text read from source, so what isn't saved counts), without a
 // w() required and without generating C, then calls inspect with the checked program. Errors
 // go wherever diagnostics are set to go. Call at most once per process
-bool analyze(const char* path, const char* source, void (*inspect)(ASTNode* program, void* data), void* data);
+bool analyze(const char* path, const char* source, size_t length, void (*inspect)(ASTNode* program, void* data),
+             void* data);
 
 // a module's file (NULL: the main file), during analyze's inspect. malloc'd
 char* module_source_path(const char* module);

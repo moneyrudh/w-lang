@@ -420,10 +420,35 @@ print("; ".join(problems) or "ok")
 # too many errors: still JSON, with them
 printf 'fun w()\n    log(a)\n    log(b)\n    log(c)\n    log(d)\n    log(e)\n    log(f)\n' > many.w
 [ "$("$WLANG" ide-info many.w < many.w | python3 -c 'import json,sys; print(len(json.load(sys.stdin)["diagnostics"]) >= 5)')" = True ] || problem "too many errors: not JSON"
-# bytes that aren't UTF-8 (a file can have any): still valid JSON
-printf 'fun w()\n    log("\xf5\xac")\n    \xfd\n' > bytes.w
-"$WLANG" ide-info bytes.w < bytes.w | python3 -c 'import json,sys; json.load(sys.stdin)' 2>/dev/null || problem "bytes that aren't UTF-8: not JSON"
-rm -rf lib prog.w edited.w many.w bytes.w
+# bytes that aren't UTF-8 (a file can have any), the sneaky ones too (surrogates, overlongs, past
+# U+10FFFF): still JSON, and strictly UTF-8
+printf 'fun w()\n    log("\xf5\xac")\n    \xfd \xed\xa0\x80 \xe0\x80\x80 \xf0\x80\x80\x80 \xf4\x90\x80\x80\n' > bytes.w
+"$WLANG" ide-info bytes.w < bytes.w | python3 -c 'import json,sys; json.loads(sys.stdin.buffer.read().decode("utf-8"))' 2>/dev/null || problem "bytes that aren't UTF-8: not strict UTF-8 JSON"
+# a NUL byte is text too: the same error check gives; an empty buffer is an empty file
+printf 'fun w()\n    log("a\000b")\n' > nul.w
+"$WLANG" ide-info nul.w < nul.w | grep -q "Unexpected byte 0x00 in text" || problem "a NUL byte: not the error check gives"
+: > empty.w
+[ "$("$WLANG" ide-info empty.w < empty.w 2>&1 | python3 -c 'import json,sys; print(json.load(sys.stdin)["diagnostics"])')" = "[]" ] || problem "an empty buffer"
+# a module calling its own w(), checked on its own: nothing to report
+printf 'fun w(): num\n    ret 1\n\nfun twice(): num\n    ret w() * 2\n' > mod.w
+[ "$("$WLANG" ide-info mod.w < mod.w | python3 -c 'import json,sys; print(json.load(sys.stdin)["diagnostics"])')" = "[]" ] || problem "a module calling its w()"
+# util . speed: the span covers what's written; no hover says "unknown"
+mkdir -p lib && printf 'dec speed := 3\n' > lib/util.w
+printf 'use lib.util\n\nfun w()\n    log(util . speed)\n' > spaced.w
+"$WLANG" ide-info spaced.w < spaced.w | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+spans = [(s["line"], s["column"], s["length"]) for s in d["symbols"] if s["hover"].startswith("util.speed")]
+assert spans == [(4, 9, 12)], spans
+' 2>/dev/null || problem "util . speed: the span"
+# mid-typing (a syntax error: the checker hasn't run), no hover says "unknown"
+printf 'fun w()\n    dec x := 1\n    dec y := (\n' > typing.w
+"$WLANG" ide-info typing.w < typing.w | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+assert any(s["hover"] == "x" for s in d["symbols"]) and not any("unknown" in s["hover"] for s in d["symbols"]), d["symbols"]
+' 2>/dev/null || problem "an unknown hover mid-typing"
+rm -rf lib prog.w edited.w many.w bytes.w nul.w empty.w mod.w spaced.w typing.w
 finish
 
 # ==================== the website ====================

@@ -167,10 +167,10 @@ def main() -> int:
                     if info.returncode != 0:
                         problem, detail = f"ide-info exit code {info.returncode}", info.stderr.decode(errors="replace")
                     else:
-                        json.loads(info.stdout)
+                        json.loads(info.stdout.decode("utf-8"))   # strict: JSON is UTF-8
                 except subprocess.TimeoutExpired:
                     problem, detail = f"ide-info: no answer after {args.timeout}s", ""
-                except ValueError as e:
+                except ValueError as e:   # (UnicodeDecodeError too)
                     problem, detail = f"ide-info: not JSON ({e})", info.stdout.decode(errors="replace")[-400:]
 
             if problem:
