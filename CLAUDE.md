@@ -47,7 +47,7 @@ Each stage is a folder under `src/`. Its public API is one header in `include/` 
   - `vecs.c` — A C type and functions per `vec[T]`: a reference-counted ring buffer, copied on the first change to a shared one (D14), with bounds checks that stop the program with a trace
   - `strings.c` — String memory (D2): the small runtime emitted into programs that use `str`, and the bookkeeping for which `str` variables are alive, so blocks, `ret`, `stop` and `skip` free them. A vec, and a pod that owns a `str` or `vec`, is handled exactly like a `str` (`type_owns_memory()`). Any new statement that leaves a block early, or new place a `str` can be stored, must go through it
   - `c_syntax.h` — `#define` constants for all C syntax strings (keywords, operators, punctuation, escapes)
-- `site/` — The website (wlang.dev): static HTML/CSS and a small highlighter script, deployed to Cloudflare Pages with `npx wrangler pages deploy site`. Every complete W program in it is run by `tests/driver/test.sh`
+- `site/` — The website (wlang.dev): static HTML/CSS and a small highlighter script, published to GitHub Pages by `.github/workflows/pages.yml` whenever it changes on `develop`. Every complete W program in it is run by `tests/driver/test.sh`
 - `src/util/map.c` — Generic hashmap used internally by the registries
 - `src/util/json.c` — A small JSON reader and writer (`include/util/json.h`), for the language server
 - `editors/vscode/` — The VS Code extension: a TextMate grammar, language settings, and a client that starts `wlang lsp` (`npm install && npx @vscode/vsce package` makes the `.vsix`). Tested through `tests/lsp/client.py`, which talks to `wlang lsp` as an editor does

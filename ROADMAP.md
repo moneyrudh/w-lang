@@ -79,12 +79,12 @@ Status: ✅ done · 🔨 in progress · ⏳ next · ⬜ later · ❓ blocked on 
 
 ## Step 5 — Showcase and editors 🔨
 
-Approved 2026-11-28: a website on wlang.dev (hosted on Cloudflare Pages, not GitHub), then a language
-server in `wlang` itself, a VS Code extension, and a release that ships them.
+Approved 2026-11-28: a website on wlang.dev (on GitHub Pages, the user's choice on 2026-11-29), then a
+language server in `wlang` itself, a VS Code extension, and a release that ships them.
 
 1. ✅ **wlang.dev**: a static site in `site/` (landing page, get started, the tour), minimal and dark in
-   JetBrains Mono. Every program on it is run by the driver tests. Deployed with
-   `npx wrangler pages deploy site` (the user's Cloudflare account).
+   JetBrains Mono. Every program on it is run by the driver tests. Published to GitHub Pages by
+   `.github/workflows/pages.yml` when it changes on `develop`.
 2. ✅ **`wlang lsp`**: a language server (stdio, JSON-RPC) in the same binary: errors as you type,
    hover (types), go-to-definition. `wlang ide-info` does the analysis.
 3. ✅ **VS Code extension** (`editors/vscode`): syntax highlighting and the language server client; a `.vsix`.
