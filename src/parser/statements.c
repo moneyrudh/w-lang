@@ -34,9 +34,10 @@ static DataType parse_vec_type(void) {
 DataType parse_type_specifier(void) {
     // a name is a type the program defines (a pod); the checker makes sure one exists
     if (token == IDENTIFIER) {
+        SourceLocation start = current_location();
         char* name = strdup(yylval.string);
         eat(IDENTIFIER);
-        name = in_this_module(take_qualified(name));   // shapes.Circle; a module's own Circle
+        name = in_this_module(take_qualified(name, start));   // shapes.Circle; a module's own Circle
         DataType type = user_type_named(name);
         free(name);
         return type;

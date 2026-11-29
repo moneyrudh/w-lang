@@ -22,14 +22,31 @@
 
 static FILE* out;
 static bool first_symbol;
+static const char* current_module = NULL;   // (the analyzed file's own names: always the main file's)
 
 // ==================== JSON ====================
 
-// how many bytes the UTF-8 character at c takes, or 0 if it isn't valid UTF-8
+// how many bytes the UTF-8 character at c takes, or 0 if it isn't valid UTF-8 (RFC 3629: no
+// overlong forms, no surrogates, nothing past U+10FFFF)
 static int utf8_length(const unsigned char* c) {
-    int length = c[0] < 0x80 ? 1 : (c[0] & 0xE0) == 0xC0 ? 2 : (c[0] & 0xF0) == 0xE0 ? 3 : (c[0] & 0xF8) == 0xF0 ? 4 : 0;
-    if (length == 2 && c[0] < 0xC2) return 0;   // overlong
-    for (int i = 1; i < length; i++) {
+    if (c[0] < 0x80) return 1;
+    int length;
+    unsigned char low = 0x80, high = 0xBF;   // the second byte's range
+    if (c[0] >= 0xC2 && c[0] <= 0xDF) {
+        length = 2;
+    } else if (c[0] >= 0xE0 && c[0] <= 0xEF) {
+        length = 3;
+        if (c[0] == 0xE0) low = 0xA0;    // overlong
+        if (c[0] == 0xED) high = 0x9F;   // surrogates
+    } else if (c[0] >= 0xF0 && c[0] <= 0xF4) {
+        length = 4;
+        if (c[0] == 0xF0) low = 0x90;    // overlong
+        if (c[0] == 0xF4) high = 0x8F;   // past U+10FFFF
+    } else {
+        return 0;
+    }
+    if (c[1] < low || c[1] > high) return 0;
+    for (int i = 2; i < length; i++) {
         if ((c[i] & 0xC0) != 0x80) return 0;
     }
     return length;
@@ -45,8 +62,8 @@ static void json_string(const char* text) {
             c++;
             continue;
         }
-        if (length > 1) {
-            fwrite(c, 1, (size_t)length, out);
+        if (length > 1) {   // one valid UTF-8 character, as it is
+            for (int i = 0; i < length; i++) fputc(c[i], out);
             c += length;
             continue;
         }
@@ -88,8 +105,10 @@ static char* format(const char* fmt, const char* a, const char* b) {
     return text;
 }
 
-// "name: type"
+// "name: type" (just the name while its type isn't known: before the checker has run, or after
+// an error)
 static char* typed(const char* name, DataType type) {
+    if (type == TYPE_ERROR || type == TYPE_INFER) return name_text(name);
     char* shown_name = name_text(name);
     char* shown_type = type_text(type);
     char* text = format("%s: %s", shown_name, shown_type);
@@ -100,7 +119,7 @@ static char* typed(const char* name, DataType type) {
 
 // "name: ref type" for a ref parameter, else "name: type"
 static char* typed_ref(const char* name, DataType type, bool is_ref) {
-    if (!is_ref) return typed(name, type);
+    if (!is_ref || type == TYPE_ERROR || type == TYPE_INFER) return typed(name, type);
     char* shown_name = name_text(name);
     char* shown_type = type_text(type);
     char* text = format("%s: ref %s", shown_name, shown_type);
@@ -280,7 +299,7 @@ static void walk(ASTNode* node) {
         case NODE_ASSIGNMENT: {
             if (node->data.assignment.target_field) {
                 walk(node->data.assignment.target_field);
-            } else {
+            } else if (node->data.assignment.target_decl.line > 0) {   // (undeclared: its error says so)
                 int length = node->data.assignment.target_length ? node->data.assignment.target_length
                                                                  : plain_length(node->data.assignment.target);
                 symbol(node->location.line, node->location.column, length,
@@ -310,13 +329,13 @@ static void walk(ASTNode* node) {
             const char* item = node->data.loop_statement.item;
             if (item) {
                 SourceLocation at = node->data.loop_statement.item_loc;
-                symbol(at.line, at.column, (int)strlen(item), typed(item, node->data.loop_statement.item_type), NULL,
-                       0, 0);
+                symbol(at.line, at.column, (int)strlen(item), typed(item, node->data.loop_statement.item_type),
+                       current_module, at.line, at.column);
             }
             const char* index = node->data.loop_statement.index;
             if (index) {
                 SourceLocation at = node->data.loop_statement.index_loc;
-                symbol(at.line, at.column, (int)strlen(index), typed(index, TYPE_NUM), NULL, 0, 0);
+                symbol(at.line, at.column, (int)strlen(index), typed(index, TYPE_NUM), current_module, at.line, at.column);
             }
             walk_list(node->data.loop_statement.body);
             break;
@@ -365,7 +384,7 @@ static void write_diagnostics(void) {
         // a module's errors name its file from the main file's folder (or a standard module's path)
         char* file = NULL;
         if (!list[i].file) {
-            file = main_file ? strdup(main_file) : strdup(analyzed_path);
+            file = main_file ? strdup(main_file) : module_source_path(NULL);
         } else if (list[i].file[0] == '/') {
             file = strdup(list[i].file);
         } else {
@@ -420,7 +439,7 @@ int ide_info(const char* path, FILE* source_in, FILE* output) {
     out = output;
     analyzed_path = path;
     diagnostics_collect(before_exit);
-    analyze(path, source, inspect, NULL);
+    analyze(path, source, length, inspect, NULL);
     if (!symbols_written) fputs("{\n  \"symbols\": [],\n", out);
     write_diagnostics();
     fputs("\n}\n", out);
