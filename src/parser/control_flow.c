@@ -13,7 +13,8 @@
 // the body after a condition: an indented block, or ", statement" on the same line.
 // a comma before an indented block is allowed. after 'else' / 'loop forever' there's
 // no condition to end, so the comma is optional there too.
-static ASTNode* parse_body(bool comma_required) {
+// `what` is what comes before the body, for the error: "the condition", "the vec"
+static ASTNode* parse_body(bool comma_required, const char* what) {
     bool has_comma = false;
     if (token == COMMA) {
         eat(COMMA);
@@ -25,7 +26,9 @@ static ASTNode* parse_body(bool comma_required) {
     }
 
     if (comma_required && !has_comma) {
-        parser_error("Expected ',' or a new line after the condition");
+        char error_msg[100];
+        snprintf(error_msg, sizeof(error_msg), "Expected ',' or a new line after %s", what);
+        parser_error(error_msg);
     }
 
     // one-line body (a scope of its own, like a block)
@@ -36,7 +39,7 @@ static ASTNode* parse_body(bool comma_required) {
 
 static ASTNode* parse_conditional_branch(bool negated, SourceLocation loc) {
     ASTNode* condition = parse_expression();
-    ASTNode* body = parse_body(true);
+    ASTNode* body = parse_body(true, "the condition");
     return create_if_node(condition, negated, body, loc);
 }
 
@@ -47,7 +50,7 @@ static ASTNode* parse_else_branch(void) {
     switch (token) {
         case ELSE:
             eat(ELSE);
-            return create_if_node(NULL, false, parse_body(false), loc);
+            return create_if_node(NULL, false, parse_body(false, "else"), loc);
         case NOR:
             eat(NOR);
             return parse_conditional_branch(true, loc);
@@ -157,7 +160,7 @@ static ASTNode* parse_loop_each(SourceLocation loc) {
     }
     eat(IN);
     ASTNode* iterable = parse_expression();
-    ASTNode* body = parse_body(true);
+    ASTNode* body = parse_body(true, "the vec");
     // loop i, x in v: the first name is the index
     return second ? create_loop_each_node(first, second, iterable, body, loc)
                   : create_loop_each_node(NULL, first, iterable, body, loc);
@@ -195,7 +198,7 @@ ASTNode* parse_loop(void) {
             break;
     }
 
-    ASTNode* body = parse_body(comma_required);
+    ASTNode* body = parse_body(comma_required, "the condition");
 
     return create_loop_node(condition, negated, body, loc);
 }

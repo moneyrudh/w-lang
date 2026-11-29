@@ -102,8 +102,8 @@ static void generate_loop_each(FILE* output, ASTNode* node, int indent_level) {
     emit_indent(output, indent_level + 1);
     fprintf(output, C_WHILE C_SPACE C_LPAREN C_TRUE C_RPAREN C_LBRACE);
     emit_indent(output, indent_level + 2);
-    fprintf(output, C_IF C_SPACE C_LPAREN C_NOT_OPEN "%s < %s_len(%s)" C_RPAREN C_RPAREN C_SPACE C_BREAK C_SEMICOLON_NL,
-            at, v, each);
+    fprintf(output, C_IF C_SPACE C_LPAREN C_NOT_OPEN "%s" C_LESS_THAN, at);
+    fprintf(output, C_VEC_LEN_OPEN "%s" C_RPAREN C_RPAREN C_RPAREN C_SPACE C_BREAK C_SEMICOLON_NL, v, each);
 
     strings_begin_loop_body();
     strings_open_scope();
@@ -122,14 +122,14 @@ static void generate_loop_each(FILE* output, ASTNode* node, int indent_level) {
     fprintf(output, "%s %s" C_ASSIGN, get_c_type_from_enum(item), name);
     bool owned = type_owns_memory(item);
     if (owned) emit_copy_open(output, item);
-    fprintf(output, "%s_at(%s" C_COMMA "%s" C_COMMA "%d" C_RPAREN, v, each, at, node->location.line);
+    fprintf(output, C_VEC_AT_OPEN "%s" C_COMMA "%s" C_COMMA "%d" C_RPAREN, v, each, at, node->location.line);
     if (owned) fputs(C_RPAREN, output);
     fprintf(output, C_SEMICOLON_NL);
     emit_indent(output, indent_level + 2);
     fprintf(output, C_VOID_CAST "%s" C_SEMICOLON_NL, name);   // a body may not use it
     if (owned) strings_own(name, item);
     emit_indent(output, indent_level + 2);
-    fprintf(output, "%s++" C_SEMICOLON_NL, at);
+    fprintf(output, "%s" C_INCREMENT C_SEMICOLON_NL, at);
 
     generate_block(output, node->data.loop_statement.body, indent_level + 2);
     strings_close_scope(output, indent_level + 2);

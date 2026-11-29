@@ -57,8 +57,10 @@ static void check_loop_each(ASTNode* node) {
     } else {
         declare_variable(item, item_type);
     }
+    // the body shares the loop names' scope (as a function's body shares its parameters'):
+    // a dec in the body can't reuse them
     checker_context.loop_depth++;
-    check_block(node->data.loop_statement.body);
+    check_statements(node->data.loop_statement.body);
     checker_context.loop_depth--;
     pop_scope();
 }

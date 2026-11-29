@@ -104,6 +104,10 @@
 #define C_VALUE_FIRST         "W__value"      // a value worked out before the item it goes into
 #define C_EACH_VEC            "W__each%d"     // loop x in v: the vec being looped over (a copy)
 #define C_EACH_AT             "W__at%d"       // ... and the position of the next item
+#define C_VEC_AT_OPEN         "%s_at("        // W__vec3_t_at(v, i, line): an item, read
+#define C_VEC_LEN_OPEN        "%s_len("       // W__vec3_t_len(v)
+#define C_INCREMENT           "++"
+#define C_LESS_THAN           " < "
 #define C_TEMPS_FREE          "W__temps_free"
 #define C_TEMPS_MARK_CALL     "W__temps_mark()"
 #define C_FUNCTION_MARK       "W__fmark"      // the temporaries count when the function started

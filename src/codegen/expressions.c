@@ -98,7 +98,7 @@ bool read_in_place(ASTNode* node) {
 void generate_read_place(FILE* output, ASTNode* node) {
     if (node->type == NODE_INDEX) {
         ASTNode* object = node->data.index.object;
-        fprintf(output, "%s_at(", user_type_c_name(object->expr_type));
+        fprintf(output, C_VEC_AT_OPEN, user_type_c_name(object->expr_type));
         generate_read_place(output, object);
         fputs(C_COMMA, output);
         generate(output, node->data.index.index, 0);
