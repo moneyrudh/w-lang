@@ -442,6 +442,19 @@ expect_stderr "Error in $(cd std && pwd -P)/greet.w on line 2"
 rm -rf std prog.w
 finish
 
+begin "examples/games: Pong checks everywhere, and builds where raylib is installed"
+wl check "$ROOT/examples/games/pong.w"
+expect_status 0
+if pkg-config --exists raylib 2>/dev/null; then
+    wl build "$ROOT/examples/games/pong.w" -o pong
+    expect_status 0
+    expect_file pong
+    rm -f pong
+else
+    echo "      (raylib isn't installed here: build skipped)"
+fi
+finish
+
 begin "use raylib builds and links (where raylib is installed)"
 if pkg-config --exists raylib 2>/dev/null; then
     printf 'use raylib\n\nfun w()\n    raylib.open(200, 100, "test")\n    loop while raylib.is_open() and false\n        raylib.begin_frame()\n        raylib.clear(raylib.black)\n        raylib.rect(1, 2, 3, 4, raylib.red)\n        raylib.number(7, 1, 1, 10, raylib.white)\n        raylib.end_frame()\n    raylib.close()\n' > game.w

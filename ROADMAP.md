@@ -74,7 +74,7 @@ Status: ✅ done · 🔨 in progress · ⏳ next · ⬜ later · ❓ blocked on 
    C structs go through a C helper in 4.2.
 2. ✅ **`raylib.w`** in the standard library (`stdlib/`), with a C helper for raylib's structs.
    A window opens and draws from a W program; `wlang` links raylib when a program uses it.
-3. ⬜ **Pong** in W, in `examples/games/`.
+3. ✅ **Pong** in W: `examples/games/pong.w`.
 4. ⬜ **Snake**, then **Breakout**.
 
 ## Step 5 — Web ⬜
