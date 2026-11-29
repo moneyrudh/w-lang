@@ -68,6 +68,8 @@ char* take_qualified(char* name);
 char* in_this_module(char* name);
 // is `name` what this file calls a module it uses? (a variable can't be called that)
 bool is_module_name(const char* name);
+// is the file being parsed a module (not the program's main file)?
+bool in_a_module(void);
 
 // ==================== expressions.c ====================
 

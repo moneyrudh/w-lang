@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <limits.h>
 #include <string.h>
 #include <errno.h>
 
@@ -53,6 +54,7 @@ static bool loaded(char** modules, int count, const char* module) {
 // A module's file is its id's path from the main file's folder: lib.util is lib/util.w
 static void load_modules(ASTNode* program, const char* input_path) {
     const char* slash = strrchr(input_path, '/');
+    char* main_path = realpath(input_path, NULL);
     int folder_length = slash ? (int)(slash - input_path) + 1 : 0;
 
     char** modules = NULL;
@@ -72,6 +74,7 @@ static void load_modules(ASTNode* program, const char* input_path) {
             }
         }
         modules[count++] = use->module;
+        diagnostics_add_module(use->module);
 
         char* file = module_file(use->module);
         size_t path_size = (size_t)folder_length + strlen(file) + 1;
@@ -81,6 +84,17 @@ static void load_modules(ASTNode* program, const char* input_path) {
             exit(1);
         }
         snprintf(path, path_size, "%.*s%s", folder_length, input_path, file);
+        // the main file itself (`use game` in game.w): it's already the program
+        char* resolved = realpath(path, NULL);
+        bool is_main = resolved && main_path && strcmp(resolved, main_path) == 0;
+        free(resolved);
+        if (is_main) {
+            diagnostics_set_module(use->from);
+            report_error(use->line, "'%s' is the program's main file: it can't be used as a module", use->written);
+            free(path);
+            free(file);
+            continue;
+        }
         FILE* input = fopen(path, "r");
         if (!input) {
             diagnostics_set_module(use->from);
@@ -105,6 +119,7 @@ static void load_modules(ASTNode* program, const char* input_path) {
         free_ast(module);
     }
     free(modules);
+    free(main_path);
 }
 
 bool transpile(const char* input_path, FILE* output) {
@@ -141,6 +156,7 @@ bool transpile(const char* input_path, FILE* output) {
     free_ast(ast);
     ast = NULL;
     parser_set_module(NULL);
+    diagnostics_cleanup();
 
     token_registry_cleanup();
     type_registry_cleanup();

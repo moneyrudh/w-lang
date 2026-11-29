@@ -1,0 +1,4 @@
+answer 42 => 42 w 40 => 40
+W error on line 9: division by zero
+  in runner.share (lib/runner.w), line 9
+  called from w, line 7

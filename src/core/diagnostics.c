@@ -1,6 +1,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdarg.h>
+#include <stdbool.h>
+#include <string.h>
+#include <ctype.h>
 
 #include "diagnostics.h"
 #include "names.h"
@@ -11,6 +14,45 @@ static int errors = 0;
 
 // the module file being worked on ("lib/util.w"), or NULL for the main file
 static char* current_file = NULL;
+
+// the modules loaded so far, longest id first: their ids are shown as files write them
+static char** modules = NULL;
+static int module_count = 0;
+
+void diagnostics_add_module(const char* module) {
+    if (!strchr(module, '.')) return;   // "util": already as written
+    char** grown = realloc(modules, sizeof(char*) * (size_t)(module_count + 1));
+    if (!grown) {
+        fprintf(stderr, "Out of memory\n");
+        exit(1);
+    }
+    modules = grown;
+    int at = module_count++;
+    while (at > 0 && strlen(modules[at - 1]) < strlen(module)) {
+        modules[at] = modules[at - 1];
+        at--;
+    }
+    modules[at] = name_qualified(NULL, module);
+}
+
+// a message with every "lib.util.name" written "util.name" (what the file that uses it says)
+static void print_message(const char* message) {
+    const char* p = message;
+    while (*p) {
+        bool replaced = false;
+        for (int i = 0; i < module_count && !replaced; i++) {
+            size_t length = strlen(modules[i]);
+            bool starts_name = p == message || !(isalnum((unsigned char)p[-1]) || p[-1] == '_' || p[-1] == '.');
+            if (starts_name && strncmp(p, modules[i], length) == 0 && p[length] == '.') {
+                const char* last = strrchr(modules[i], '.') + 1;
+                fputs(last, stderr);
+                p += length;
+                replaced = true;
+            }
+        }
+        if (!replaced) fputc(*p++, stderr);
+    }
+}
 
 void diagnostics_set_module(const char* module) {
     free(current_file);
@@ -30,14 +72,32 @@ void report_error(int line, const char* format, ...) {
 
     va_list args;
     va_start(args, format);
-    vfprintf(stderr, format, args);
+    int size = vsnprintf(NULL, 0, format, args);
     va_end(args);
+    char* message = malloc((size_t)(size > 0 ? size : 0) + 1);
+    if (!message) {
+        fprintf(stderr, "Out of memory\n");
+        exit(1);
+    }
+    va_start(args, format);
+    vsnprintf(message, (size_t)size + 1, format, args);
+    va_end(args);
+    print_message(message);
+    free(message);
     fputc('\n', stderr);
 
     if (++errors >= MAX_ERRORS) {
         fprintf(stderr, "Too many errors, exiting.\n");
         exit(1);
     }
+}
+
+void diagnostics_cleanup(void) {
+    for (int i = 0; i < module_count; i++) free(modules[i]);
+    free(modules);
+    modules = NULL;
+    module_count = 0;
+    diagnostics_set_module(NULL);
 }
 
 int error_count(void) {

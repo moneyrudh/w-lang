@@ -327,6 +327,10 @@ void parser_set_module(const char* module) {
     parser_module = module ? name_qualified(NULL, module) : NULL;
 }
 
+bool in_a_module(void) {
+    return parser_module != NULL;
+}
+
 bool is_module_name(const char* name) {
     for (UseLine* u = file_uses; u; u = u->next) {
         if (strcmp(u->qualifier, name) == 0) return true;
@@ -429,8 +433,14 @@ ASTNode* parse(void) {
         UseLine* use = parse_use();
         if (in_panic()) recover();
         if (!use) continue;
+        bool same_module = false;
+        for (UseLine* u = file_uses; u; u = u->next) same_module |= strcmp(u->module, use->module) == 0;
         if (is_module_name(use->qualifier)) {
-            report_error(use->line, "Two modules here are called '%s'", use->qualifier);
+            if (same_module) {
+                report_error(use->line, "'%s' is already used above", use->written);
+            } else {
+                report_error(use->line, "Two modules here are called '%s'", use->qualifier);
+            }
             use->next = NULL;
             free_uses(use);
             continue;

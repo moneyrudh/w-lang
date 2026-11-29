@@ -11,6 +11,12 @@ void report_error(int line, const char* format, ...);
 // the file the next errors are in: a module ("lib.util"), or NULL for the main file
 void diagnostics_set_module(const char* module);
 
+// a module that's loaded: messages write its names as the files that use it do (lib.util.f is
+// util.f). Copies it
+void diagnostics_add_module(const char* module);
+// forgets the modules (at the end of a run)
+void diagnostics_cleanup(void);
+
 // errors reported so far
 int error_count(void);
 

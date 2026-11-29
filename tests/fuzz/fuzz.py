@@ -79,10 +79,11 @@ def mutate(data: bytes, corpus: list, rng: random.Random) -> bytes:
         lines += [b"", b"fun deep()"] + deep_chunk(rng)
     for _ in range(rng.randint(1, 4)):
         kind = rng.randrange(8)
-        if kind == 0 and data:                      # flip a byte
+        if kind == 0:                               # flip a byte
             buf = bytearray(b"\n".join(lines))
-            buf[rng.randrange(len(buf))] = rng.randrange(256)
-            lines = bytes(buf).split(b"\n")
+            if buf:   # (earlier mutations may have emptied it)
+                buf[rng.randrange(len(buf))] = rng.randrange(256)
+                lines = bytes(buf).split(b"\n")
         elif kind == 1 and len(lines) > 1:          # delete a line
             del lines[rng.randrange(len(lines))]
         elif kind == 2 and lines:                   # duplicate a line

@@ -1,3 +1,4 @@
+#include <stdlib.h>
 #include <string.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -16,11 +17,27 @@ const char* mangle_identifier(const char* w_name, bool is_function) {
     }
 
     // Mangle: W__name_v (variables) or W__name_f (functions); a module's name without its dots
-    // (W__3lib4util_speed_v, names.h)
-    static char buffer[512];
-    char c_part[480];
-    name_for_c(w_name, c_part, sizeof(c_part));
-    snprintf(buffer, sizeof(buffer), "W__%s_%c", c_part, is_function ? 'f' : 'v');
+    // (W__3lib4util_speed_v, names.h). The buffer grows to fit: a long name is never cut short
+    static char* buffer = NULL;
+    static size_t capacity = 0;
+    size_t needed = 2 * strlen(w_name) + 16;   // the C form is at most twice as long
+    if (needed > capacity) {
+        char* grown = realloc(buffer, needed);
+        if (!grown) {
+            fprintf(stderr, "Out of memory\n");
+            exit(1);
+        }
+        buffer = grown;
+        capacity = needed;
+    }
+    char* c_part = malloc(needed);
+    if (!c_part) {
+        fprintf(stderr, "Out of memory\n");
+        exit(1);
+    }
+    name_for_c(w_name, c_part, needed);
+    snprintf(buffer, capacity, "W__%s_%c", c_part, is_function ? 'f' : 'v');
+    free(c_part);
     return buffer;
 }
 

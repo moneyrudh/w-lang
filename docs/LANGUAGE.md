@@ -43,8 +43,8 @@ fun w(): num
 | `use name`, `use folder.name` | ✅ | D6. Loads `name.w` / `folder/name.w` from the using file's folder (subfolders only). `use` lines go first in a file. Each file is loaded once, so modules may use each other. A missing file is an error (no standard library yet) |
 | Qualified names: `shapes.area(c)`, `shapes.Circle(r: 2)`, `dec c: shapes.Circle`, `config.speed = 3` | ✅ | Everything a module defines (functions, pods, globals) is used by the last part of its name. Its globals can be read, assigned and passed with `ref` |
 | Inside a module | ✅ | Its own names are plain (`area`, `Circle`); it sees only what it defines and what it uses itself, never the main file's names. Its `w()` is an ordinary function (`a.w()`): only the main file's `w()` starts the program |
-| Errors in a module's file | ✅ | Name the file: `Error in lib/shapes.w on line 3: ...` |
-| Errors | ✅ | A missing module, `use` after other declarations, two used modules with the same last name, a variable named like a used module |
+| Errors in a module's file | ✅ | Name the file: `Error in lib/shapes.w on line 3: ...`; messages write a module's names as files do (`util.nope`, not `lib.util.nope`). A run-time error's trace names a module function's file: `in util.share (lib/util.w), line 9` |
+| Errors | ✅ | A missing module, the main file using itself, `use` after other declarations, the same `use` twice, two used modules with the same last name, a variable, parameter or loop name named like a used module |
 | `use math.sqrt` (a name brought in directly), privacy | 💭 | |
 
 ## 2. Block syntax

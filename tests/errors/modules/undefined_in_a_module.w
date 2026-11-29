@@ -1,4 +1,4 @@
--- error: line 5: Undefined function: 'lib.util.nope'
+-- error: line 5: Undefined function: 'util.nope'
 use lib.util
 
 fun w(): num
