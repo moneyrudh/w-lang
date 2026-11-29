@@ -385,6 +385,75 @@ expect_stderr "Check that each ext fun is declared as C has it"
 rm -f prog.w
 finish
 
+# ==================== the standard library ====================
+
+begin "use finds a standard module (and its C helper) when there's no file next to the program"
+mkdir -p std lib
+printf 'ext fun greet_c(): num\n\nfun greet(): num\n    ret greet_c() + 1\n' > std/greet.w
+printf 'int greet_c(void) { return 41; }\n' > std/greet.c
+printf 'use greet\n\nfun twice(): num\n    ret greet.greet() * 2\n' > lib/user.w
+printf 'use greet\nuse lib.user\n\nfun w(): num\n    log(greet.greet(), user.twice())\n    ret 0\n' > prog.w
+WLANG_STDLIB="$CASE/std" wl run prog.w
+expect_status 0
+expect_stdout "42 84"
+rm -rf std lib prog.w
+finish
+
+begin "a local module and a standard one with the same name stay two modules"
+mkdir -p std lib
+printf 'fun which(): num\n    ret 7\n' > std/c.w
+printf 'fun which(): num\n    ret 100\n' > c.w
+printf 'use c\n\nfun which(): num\n    ret c.which()\n' > lib/d.w
+# the main file's c is ./c.w; lib/d.w has no c next to it, so its c is the standard one
+printf 'use lib.d\nuse c\n\nfun w(): num\n    log(c.which(), d.which())\n    ret 0\n' > prog.w
+WLANG_STDLIB="std" wl run prog.w
+expect_status 0
+expect_stdout "100 7"
+printf 'use c\nuse lib.d\n\nfun w(): num\n    log(c.which(), d.which())\n    ret 0\n' > prog.w
+WLANG_STDLIB="std" wl run prog.w
+expect_stdout "100 7"
+rm -rf std lib c.w prog.w
+finish
+
+begin "a standard module's use lines look only in the standard library"
+mkdir -p std
+printf 'use b\n\nfun get(): num\n    ret b.get()\n' > std/a.w
+printf 'fun get(): num\n    ret 1\n' > std/b.w
+printf 'fun get(): num\n    ret 99\n' > b.w
+printf 'use a\n\nfun w(): num\n    log(a.get())\n    ret 0\n' > prog.w
+WLANG_STDLIB="$CASE/std" wl run prog.w
+expect_stdout "1"
+case "$(cat "$WORK/stdout")" in 99*) problem "the program's b.w replaced the standard library's" ;; esac
+rm -rf std b.w prog.w
+finish
+
+begin "a standard module's C helper must agree with its ext funs; its errors name its real file"
+mkdir -p std
+printf 'ext fun greet_c(): num\n' > std/greet.w
+printf 'double greet_c(void) { return 41.5; }\n' > std/greet.c
+printf 'use greet\n\nfun w(): num\n    log(greet.greet_c())\n    ret 0\n' > prog.w
+WLANG_STDLIB="$CASE/std" wl run prog.w
+expect_status 1
+expect_stderr "Check that each ext fun is declared as C has it"
+printf 'fun broken(): num\n    ret "x"\n' > std/greet.w
+rm std/greet.c
+WLANG_STDLIB="$CASE/std" wl check prog.w
+expect_stderr "Error in $(cd std && pwd -P)/greet.w on line 2"
+rm -rf std prog.w
+finish
+
+begin "use raylib builds and links (where raylib is installed)"
+if pkg-config --exists raylib 2>/dev/null; then
+    printf 'use raylib\n\nfun w()\n    raylib.open(200, 100, "test")\n    loop while raylib.is_open() and false\n        raylib.begin_frame()\n        raylib.clear(raylib.black)\n        raylib.rect(1, 2, 3, 4, raylib.red)\n        raylib.number(7, 1, 1, 10, raylib.white)\n        raylib.end_frame()\n    raylib.close()\n' > game.w
+    wl build game.w -o game
+    expect_status 0
+    expect_file game
+    rm -f game.w game
+else
+    echo "      (raylib isn't installed here: skipped)"
+fi
+finish
+
 # ==================== -O2 keeps the program's meaning ====================
 
 # a loop with no visible effects whose condition never becomes false must keep running: C lets
@@ -410,10 +479,16 @@ finish
 
 begin "make install and uninstall"
 make -s -C "$ROOT" install DESTDIR="$CASE" PREFIX=/usr/test >"$WORK/stdout" 2>"$WORK/stderr" || problem "make install failed"
-expect_files usr/test/bin/wlang
+expect_files usr/test/bin/wlang usr/test/share/wlang/lib/raylib.c usr/test/share/wlang/lib/raylib.w
 "$CASE/usr/test/bin/wlang" run "$GOOD" >/dev/null; [ $? = 7 ] || problem "installed wlang didn't run the program"
+printf 'use raylib\n\nfun w()\n    raylib.close()\n' > "$WORK/uses_raylib.w"
+"$CASE/usr/test/bin/wlang" check "$WORK/uses_raylib.w" >/dev/null 2>&1 || problem "installed wlang didn't find its standard library"
+rm -f "$WORK/uses_raylib.w"
+# a file of the user's next to the standard library stays
+mkdir -p usr/test/share/wlang/mine && echo keep > usr/test/share/wlang/mine/user.w
 make -s -C "$ROOT" uninstall DESTDIR="$CASE" PREFIX=/usr/test >/dev/null 2>&1 || problem "make uninstall failed"
-expect_files
+expect_files usr/test/share/wlang/mine/user.w
+rm -rf usr
 finish
 
 echo

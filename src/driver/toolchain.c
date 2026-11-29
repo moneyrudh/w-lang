@@ -9,12 +9,73 @@
 #include <sys/wait.h>
 #include <fcntl.h>
 
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
+#include <stdint.h>
+#include <limits.h>
+
 #include "driver.h"
 
 // everything the toolchain runs starts with wlang's environment
 extern char** environ;
 
 #define DEFAULT_CC "cc"
+
+// ==================== the standard library ====================
+
+// wlang's own path (the file itself, links followed), or NULL
+static char* executable_path(void) {
+#ifdef __APPLE__
+    uint32_t size = 0;
+    _NSGetExecutablePath(NULL, &size);
+    char* path = malloc(size + 1);
+    if (!path || _NSGetExecutablePath(path, &size) != 0) {
+        free(path);
+        return NULL;
+    }
+    char* resolved = realpath(path, NULL);
+    free(path);
+    return resolved;
+#else
+    return realpath("/proc/self/exe", NULL);
+#endif
+}
+
+static bool is_directory(const char* path) {
+    DIR* dir = opendir(path);
+    if (dir) closedir(dir);
+    return dir != NULL;
+}
+
+char* standard_library_dir(void) {
+    // (absolute: a helper's #include is resolved from the generated C's folder)
+    const char* override = getenv("WLANG_STDLIB");
+    if (override && *override) return realpath(override, NULL);
+
+    char* exe = executable_path();
+    if (!exe) return NULL;
+    char* slash = strrchr(exe, '/');
+    if (slash) *slash = '\0';   // the folder wlang is in
+    // installed: <prefix>/bin/wlang and <prefix>/share/wlang/lib; built here: build/wlang and stdlib/
+    const char* candidates[] = { "/../share/wlang/lib", "/../stdlib" };
+    char* found = NULL;
+    for (size_t i = 0; i < sizeof(candidates) / sizeof(candidates[0]) && !found; i++) {
+        size_t size = strlen(exe) + strlen(candidates[i]) + 1;
+        char* dir = malloc(size);
+        if (!dir) {
+            fprintf(stderr, "Out of memory\n");
+            exit(1);
+        }
+        snprintf(dir, size, "%s%s", exe, candidates[i]);
+        if (is_directory(dir)) {
+            found = realpath(dir, NULL);
+        }
+        free(dir);
+    }
+    free(exe);
+    return found;
+}
 
 const char* default_c_compiler(void) {
     const char* cc = getenv("CC");

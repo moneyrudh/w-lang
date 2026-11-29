@@ -14,6 +14,9 @@ void diagnostics_set_module(const char* module);
 // a module that's loaded: messages write its names as the files that use it do (lib.util.f is
 // util.f). Copies it
 void diagnostics_add_module(const char* module);
+// the file a module's errors name, when it isn't where module_file() says (a standard module's
+// path). Copies both
+void diagnostics_set_module_file(const char* module, const char* file);
 // forgets the modules (at the end of a run)
 void diagnostics_cleanup(void);
 

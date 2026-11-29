@@ -49,7 +49,29 @@ void name_for_c(const char* name, char* out, size_t size) {
     if (used < size) snprintf(out + used, size - used, "_%s", last + 1);
 }
 
+bool is_std_module(const char* module) {
+    size_t length = strlen(STD_MODULE_PREFIX);
+    return module && strncmp(module, STD_MODULE_PREFIX, length) == 0 && (module[length] == '\0' || module[length] == '.');
+}
+
 char* module_file(const char* module) {
+    if (is_std_module(module)) {
+        // its path inside the standard library, shown as stdlib/...
+        const char* rest = module + strlen(STD_MODULE_PREFIX);
+        size_t size = strlen(rest) + sizeof("stdlib.w");
+        char* file = malloc(size);
+        if (!file) {
+            fprintf(stderr, "Out of memory\n");
+            exit(1);
+        }
+        snprintf(file, size, "stdlib%s", rest);
+        for (char* c = file; *c; c++) {
+            if (*c == '.') *c = '/';
+        }
+        size_t used = strlen(file);
+        snprintf(file + used, size - used, ".w");
+        return file;
+    }
     size_t length = strlen(module);
     char* file = malloc(length + sizeof(".w"));
     if (!file) {

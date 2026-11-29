@@ -54,9 +54,33 @@ static void print_message(const char* message) {
     }
 }
 
+// modules whose errors name a file other than module_file()'s: standard ones, by their path
+static struct { char* module; char* file; } * module_files = NULL;
+static int module_file_count = 0;
+
+void diagnostics_set_module_file(const char* module, const char* file) {
+    void* grown = realloc(module_files, sizeof(*module_files) * (size_t)(module_file_count + 1));
+    if (!grown) {
+        fprintf(stderr, "Out of memory\n");
+        exit(1);
+    }
+    module_files = grown;
+    module_files[module_file_count].module = name_qualified(NULL, module);
+    module_files[module_file_count].file = name_qualified(NULL, file);
+    module_file_count++;
+}
+
 void diagnostics_set_module(const char* module) {
     free(current_file);
-    current_file = module ? module_file(module) : NULL;
+    current_file = NULL;
+    if (!module) return;
+    for (int i = 0; i < module_file_count; i++) {
+        if (strcmp(module_files[i].module, module) == 0) {
+            current_file = name_qualified(NULL, module_files[i].file);
+            return;
+        }
+    }
+    current_file = module_file(module);
 }
 
 void report_error(int line, const char* format, ...) {
@@ -93,6 +117,13 @@ void report_error(int line, const char* format, ...) {
 }
 
 void diagnostics_cleanup(void) {
+    for (int i = 0; i < module_file_count; i++) {
+        free(module_files[i].module);
+        free(module_files[i].file);
+    }
+    free(module_files);
+    module_files = NULL;
+    module_file_count = 0;
     for (int i = 0; i < module_count; i++) free(modules[i]);
     free(modules);
     modules = NULL;

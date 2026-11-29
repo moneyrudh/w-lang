@@ -23,6 +23,10 @@ bool transpile(const char* input_path, FILE* output, Libraries* libraries);
 
 // ==================== toolchain.c ====================
 
+// the folder `use` looks in when a module isn't next to the file using it: $WLANG_STDLIB, else
+// next to wlang (share/wlang/lib when installed, stdlib/ when built in the repo). malloc'd, or NULL
+char* standard_library_dir(void);
+
 // $CC, else "cc"
 const char* default_c_compiler(void);
 

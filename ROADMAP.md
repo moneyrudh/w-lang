@@ -72,8 +72,8 @@ Status: ✅ done · 🔨 in progress · ⏳ next · ⬜ later · ❓ blocked on 
 
 1. ✅ **Calling C functions** (D7): `ext fun …` with values that mean the same in C, `ext lib`.
    C structs go through a C helper in 4.2.
-2. ⬜ **`raylib.w`**: declarations plus W-style wrappers (`draw_rect`, `key_down`, a game loop helper).
-   Done: a window opens and draws from a W program; `wlang` links raylib when a program uses it.
+2. ✅ **`raylib.w`** in the standard library (`stdlib/`), with a C helper for raylib's structs.
+   A window opens and draws from a W program; `wlang` links raylib when a program uses it.
 3. ⬜ **Pong** in W, in `examples/games/`.
 4. ⬜ **Snake**, then **Breakout**.
 

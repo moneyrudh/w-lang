@@ -24,6 +24,12 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y flex
 
+      # raylib, for the test that `use raylib` programs build and link. Ubuntu has no raylib
+      # package, so on Linux that test skips itself (it says so in the log); macOS covers it
+      - name: Install raylib
+        if: runner.os == 'macOS'
+        run: brew install raylib
+
       - name: Build (warnings are errors)
         run: make
 

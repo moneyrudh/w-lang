@@ -11,4 +11,10 @@ ASTNode* parse(void);
 // In a module, what the file defines gets the module's name ("lib.util.speed", names.h). Copies it
 void parser_set_module(const char* module);
 
+// what `use written` in a file of `folder` (a module id's folder part, NULL for the main file's
+// folder) names: the module's id, malloc'd. The driver knows where files are: next to the file,
+// else in the standard library. Without one, the id is folder.written
+typedef char* (*ModuleResolver)(const char* folder, const char* written);
+void parser_set_resolver(ModuleResolver resolver);
+
 #endif

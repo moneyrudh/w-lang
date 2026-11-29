@@ -159,6 +159,24 @@ void generate(FILE* output, ASTNode* node, int indent_level) {
     }
 }
 
+static char** c_includes = NULL;
+static int c_include_count = 0;
+
+void codegen_set_c_includes(char** paths, int count) {
+    c_includes = paths;
+    c_include_count = count;
+}
+
+// #include "path", with the path's \ and " escaped
+static void emit_c_include(FILE* output, const char* path) {
+    fputs(C_INCLUDE_OPEN, output);
+    for (const char* c = path; *c; c++) {
+        if (*c == '\\' || *c == '"') fputc('\\', output);
+        fputc(*c, output);
+    }
+    fputs(C_INCLUDE_CLOSE, output);
+}
+
 void generate_code(FILE* output, ASTNode* node) {
     if (!node) return;
 
@@ -168,4 +186,6 @@ void generate_code(FILE* output, ASTNode* node) {
     }
 
     generate(output, node, 0);
+    // standard modules' C helpers, after the ext funs' prototypes: C checks they agree
+    for (int i = 0; i < c_include_count; i++) emit_c_include(output, c_includes[i]);
 }

@@ -3,6 +3,7 @@
 #include <limits.h>
 #include <string.h>
 #include <errno.h>
+#include <unistd.h>
 
 #include "driver.h"
 #include "ast.h"
@@ -26,6 +27,131 @@ static ASTNode* parse_file(FILE* input, const char* module) {
     ASTNode* program = parse();
     lexer_cleanup();
     return program;
+}
+
+// ==================== where modules are ====================
+
+static char* main_folder = NULL;     // the main file's folder, "" or ending in '/'
+static char* stdlib_dir = NULL;      // standard_library_dir(), or NULL
+
+// modules found in the standard library: their files, and C files to compile with them
+static struct StdModule { char* id; char* path; } * std_modules = NULL;
+static int std_count = 0;
+static char** c_sources = NULL;
+static int c_source_count = 0;
+
+static bool file_exists(const char* path) {
+    return access(path, R_OK) == 0;
+}
+
+static char* join3(const char* a, const char* b, const char* c) {
+    size_t size = strlen(a) + strlen(b) + strlen(c) + 1;
+    char* joined = malloc(size);
+    if (!joined) {
+        fprintf(stderr, "Out of memory\n");
+        exit(1);
+    }
+    snprintf(joined, size, "%s%s%s", a, b, c);
+    return joined;
+}
+
+static const char* std_module_path(const char* id) {
+    for (int i = 0; i < std_count; i++) {
+        if (strcmp(std_modules[i].id, id) == 0) return std_modules[i].path;
+    }
+    return NULL;
+}
+
+// a standard module's id (0std.raylib, 0std.sub.x), its file in the standard library
+static char* register_std_module(const char* id) {
+    if (!stdlib_dir) return NULL;
+    const char* rest = id + strlen(STD_MODULE_PREFIX) + 1;   // after "0std."
+    char* file = module_file(rest);
+    char* path = join3(stdlib_dir, "/", file);
+    free(file);
+    if (!file_exists(path)) {
+        free(path);
+        return NULL;
+    }
+    if (std_module_path(id)) {
+        free(path);
+        return name_qualified(NULL, id);
+    }
+    struct StdModule* grown = realloc(std_modules, sizeof(struct StdModule) * (size_t)(std_count + 1));
+    if (!grown) {
+        fprintf(stderr, "Out of memory\n");
+        exit(1);
+    }
+    std_modules = grown;
+    std_modules[std_count].id = name_qualified(NULL, id);
+    std_modules[std_count].path = path;
+    diagnostics_set_module_file(id, path);   // its errors show where it really is
+    std_count++;
+    return name_qualified(NULL, id);
+}
+
+// `use written` from a file in `folder`. In the program's files: the file next to it if there is
+// one, else the standard library's (0std.written: every file using it means the same module, and
+// no file of the program's can have that id). In a standard module: only the standard library,
+// so the program's files can't replace what it uses
+static char* resolve_module(const char* folder, const char* written) {
+    if (is_std_module(folder)) {
+        char* id = name_qualified(folder, written);
+        char* found = register_std_module(id);
+        free(found);
+        return id;
+    }
+    char* local = name_qualified(folder, written);
+    char* local_file = module_file(local);
+    char* local_path = join3(main_folder, "", local_file);
+    bool here = file_exists(local_path);
+    free(local_file);
+    free(local_path);
+    if (here) return local;
+
+    char* std_id = name_qualified(STD_MODULE_PREFIX, written);
+    char* found = register_std_module(std_id);
+    free(std_id);
+    if (!found) return local;
+    free(local);
+    return found;
+}
+
+// a standard module's C helper: NAME.c next to NAME.w
+static void add_c_source(const char* w_path) {
+    size_t length = strlen(w_path);
+    char* c_path = join3(w_path, "", "");
+    c_path[length - 1] = 'c';   // .w -> .c
+    if (!file_exists(c_path)) {
+        free(c_path);
+        return;
+    }
+    char** grown = realloc(c_sources, sizeof(char*) * (size_t)(c_source_count + 1));
+    if (!grown) {
+        fprintf(stderr, "Out of memory\n");
+        exit(1);
+    }
+    c_sources = grown;
+    c_sources[c_source_count++] = c_path;
+}
+
+static void forget_module_paths(void) {
+    for (int i = 0; i < std_count; i++) {
+        free(std_modules[i].id);
+        free(std_modules[i].path);
+    }
+    free(std_modules);
+    std_modules = NULL;
+    std_count = 0;
+    for (int i = 0; i < c_source_count; i++) free(c_sources[i]);
+    free(c_sources);
+    c_sources = NULL;
+    c_source_count = 0;
+    free(main_folder);
+    main_folder = NULL;
+    free(stdlib_dir);
+    stdlib_dir = NULL;
+    parser_set_resolver(NULL);
 }
 
 // a's list, then b's (b is emptied)
@@ -53,9 +179,7 @@ static bool loaded(char** modules, int count, const char* module) {
 // globals and pods join the program's (with their module's names, so nothing clashes).
 // A module's file is its id's path from the main file's folder: lib.util is lib/util.w
 static void load_modules(ASTNode* program, const char* input_path) {
-    const char* slash = strrchr(input_path, '/');
     char* main_path = realpath(input_path, NULL);
-    int folder_length = slash ? (int)(slash - input_path) + 1 : 0;
 
     char** modules = NULL;
     int count = 0, capacity = 0;
@@ -77,13 +201,9 @@ static void load_modules(ASTNode* program, const char* input_path) {
         diagnostics_add_module(use->module);
 
         char* file = module_file(use->module);
-        size_t path_size = (size_t)folder_length + strlen(file) + 1;
-        char* path = malloc(path_size);
-        if (!path) {
-            fprintf(stderr, "Out of memory\n");
-            exit(1);
-        }
-        snprintf(path, path_size, "%.*s%s", folder_length, input_path, file);
+        const char* std_path = std_module_path(use->module);
+        char* path = std_path ? join3(std_path, "", "") : join3(main_folder, "", file);
+        if (std_path) add_c_source(std_path);
         // the main file itself (`use game` in game.w): it's already the program
         char* resolved = realpath(path, NULL);
         bool is_main = resolved && main_path && strcmp(resolved, main_path) == 0;
@@ -98,7 +218,12 @@ static void load_modules(ASTNode* program, const char* input_path) {
         FILE* input = fopen(path, "r");
         if (!input) {
             diagnostics_set_module(use->from);
-            report_error(use->line, "No module '%s': there's no file %s", use->written, file);
+            if (stdlib_dir || is_std_module(use->module)) {
+                report_error(use->line, "No module '%s': there's no file %s", use->written, file);
+            } else {
+                report_error(use->line, "No module '%s': there's no file %s (and wlang's standard library "
+                             "wasn't found next to it)", use->written, file);
+            }
             free(path);
             free(file);
             continue;
@@ -163,6 +288,12 @@ bool transpile(const char* input_path, FILE* output, Libraries* libraries) {
     type_registry_init();
     token_registry_init();
 
+    // where modules are: next to the file using them, else in the standard library
+    const char* slash = strrchr(input_path, '/');
+    main_folder = slash ? strndup(input_path, (size_t)(slash - input_path) + 1) : strdup("");
+    stdlib_dir = standard_library_dir();
+    parser_set_resolver(resolve_module);
+
     // lex + parse (the main file, then the modules it uses) -> check -> generate. Each stage
     // runs only if the ones before it reported no errors, so a syntax error never cascades
     // into type errors.
@@ -176,7 +307,9 @@ bool transpile(const char* input_path, FILE* output, Libraries* libraries) {
     }
     diagnostics_set_module(NULL);
     if (ast && error_count() == 0 && output) {
+        codegen_set_c_includes(c_sources, c_source_count);
         generate_code(output, ast);
+        codegen_set_c_includes(NULL, 0);
     }
 
     if (!ast && error_count() == 0) {
@@ -199,6 +332,7 @@ bool transpile(const char* input_path, FILE* output, Libraries* libraries) {
     ast = NULL;
     parser_set_module(NULL);
     diagnostics_cleanup();
+    forget_module_paths();
 
     token_registry_cleanup();
     type_registry_cleanup();

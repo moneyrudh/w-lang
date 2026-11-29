@@ -8,7 +8,7 @@ Each stage is a folder under `src/`. Its public API is one header in `include/` 
 
 - `src/main.c` — The `wlang` command: parses arguments and runs `run` / `build` / `check` (`include/version.h` holds the version)
 - `src/driver/` — What the commands are built from (`include/driver.h`):
-  - `pipeline.c` — `transpile()`: lex → parse → check → codegen, including registry setup. It parses the main file, then every module its `use` lines name (each file once), and merges their functions, globals and pods into one program
+  - `pipeline.c` — `transpile()`: lex → parse → check → codegen, including registry setup. It parses the main file, then every module its `use` lines name (each file once: next to the file, else in the standard library, `resolve_module()`), and merges their functions, globals and pods into one program
   - `toolchain.c` — Calling the C compiler (`$CC`, else `cc`) with the program's `ext lib` libraries (flags from `pkg-config`, else `-lname`), running the program, temp directories
 - `src/core/ast.c` — AST node creation and memory management (`include/ast.h`). Constructors only build nodes; they never look names up or report errors. `include/types.h` holds the shared enums: `TokenType`, `DataType`, `NodeType`, `OperatorType`, plus shared structs
 - `src/core/user_types.c` — Types a program defines (pods) or builds (`vec[T]`), numbered from `TYPE_USER_BASE` so they're still a `DataType` (`include/user_types.h`). The type registry's lookups fall back to it
@@ -47,6 +47,7 @@ Each stage is a folder under `src/`. Its public API is one header in `include/` 
   - `c_syntax.h` — `#define` constants for all C syntax strings (keywords, operators, punctuation, escapes)
 - `src/util/map.c` — Generic hashmap used internally by the registries
 - `src/runtime/` — Helpers for generated programs (not yet linked into them)
+- `stdlib/` — The standard library (`use raylib`): W modules, each optionally with a C helper of the same name compiled with the program. `make install` puts it in `share/wlang/lib`; `standard_library_dir()` (toolchain.c) finds it next to the binary
 
 ## Goal
 W Lang should feel like a modern, expressive language while transpiling cleanly to C. Keywords should be creative and intentional — not just copies of C/Java/Python. The language should have its own identity.

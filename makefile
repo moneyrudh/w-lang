@@ -6,7 +6,8 @@ WARNFLAGS = -Wall -Wextra -Werror
 LEXER_WARNFLAGS = $(WARNFLAGS) -Wno-sign-compare
 BUILD = build
 
-# make install: $(DESTDIR)$(PREFIX)/bin/wlang (Homebrew passes PREFIX; packagers use DESTDIR)
+# make install: $(DESTDIR)$(PREFIX)/bin/wlang and the standard library in share/wlang/lib
+# (Homebrew passes PREFIX; packagers use DESTDIR)
 PREFIX = /usr/local
 BINDIR = $(PREFIX)/bin
 OBJ = $(BUILD)/obj
@@ -99,12 +100,20 @@ FUZZ_RUNS = 2000
 fuzz: $(ASAN_TARGET)
 	$(ASAN_ENV) python3 tests/fuzz/fuzz.py --wlang ./$(ASAN_TARGET) --runs $(FUZZ_RUNS) $(if $(FUZZ_SEED),--seed $(FUZZ_SEED))
 
-install: $(TARGET)
-	install -d $(DESTDIR)$(BINDIR)
-	install -m 755 $(TARGET) $(DESTDIR)$(BINDIR)/wlang
+# the standard library (`use raylib`) goes next to the binary: wlang looks in ../share/wlang/lib
+STDLIBDIR = $(PREFIX)/share/wlang/lib
+STDLIB_FILES = $(wildcard stdlib/*.w stdlib/*.c)
 
+install: $(TARGET)
+	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(STDLIBDIR)
+	install -m 755 $(TARGET) $(DESTDIR)$(BINDIR)/wlang
+	install -m 644 $(STDLIB_FILES) $(DESTDIR)$(STDLIBDIR)
+
+# removes only what install put there (and its folders, if that leaves them empty)
 uninstall:
 	rm -f $(DESTDIR)$(BINDIR)/wlang
+	rm -f $(addprefix $(DESTDIR)$(STDLIBDIR)/,$(notdir $(STDLIB_FILES)))
+	-rmdir $(DESTDIR)$(STDLIBDIR) $(DESTDIR)$(PREFIX)/share/wlang 2>/dev/null
 
 clean:
 	rm -rf $(BUILD)

@@ -97,6 +97,8 @@
 #define C_EMPTY_STRING        "\"\""
 #define C_STR_TYPE            "char*"
 #define C_CONST_STR_TYPE      "const char*"   // a str an ext fun reads
+#define C_INCLUDE_OPEN        "#include \""   // a standard module's C helper
+#define C_INCLUDE_CLOSE       "\"\n"
 #define C_STR_COPY            "W__str_copy"
 #define C_STR_JOIN            "W__str_join"
 #define C_STR_SET             "W__str_set"
