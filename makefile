@@ -14,7 +14,7 @@ OBJ = $(BUILD)/obj
 
 # Sources, by stage
 SRCS = src/main.c \
-       src/driver/pipeline.c src/driver/ide.c src/driver/toolchain.c \
+       src/driver/pipeline.c src/driver/ide.c src/driver/lsp.c src/driver/toolchain.c \
        src/core/ast.c src/core/diagnostics.c src/core/user_types.c src/core/names.c \
        src/language/token_registry.c src/language/type_registry.c src/language/operators.c \
        src/lexer/layout.c \
@@ -24,7 +24,7 @@ SRCS = src/main.c \
        src/checker/functions.c src/checker/control_flow.c src/checker/scopes.c src/checker/types.c src/checker/pods.c src/checker/refs.c src/checker/vecs.c \
        src/codegen/codegen.c src/codegen/expressions.c src/codegen/statements.c \
        src/codegen/functions.c src/codegen/control_flow.c src/codegen/formatters.c src/codegen/strings.c src/codegen/arithmetic.c src/codegen/pods.c src/codegen/vecs.c \
-       src/util/map.c \
+       src/util/map.c src/util/json.c \
        src/runtime/wlang_runtime.c
 
 # flex output, generated from src/lexer/lexer.l
@@ -59,13 +59,18 @@ HEADERS = $(shell find include src -name '*.h')
 
 # Tests: the language (tests/run.sh), unit tests of pure rules (tests/unit/), then the wlang
 # command itself (tests/driver/test.sh)
-UNIT_TESTS = $(BUILD)/unit/type_rules
+UNIT_TESTS = $(BUILD)/unit/type_rules $(BUILD)/unit/json
 
 UNIT_SRCS = src/checker/types.c src/language/operators.c src/core/user_types.c src/core/names.c src/util/map.c
 
 $(BUILD)/unit/type_rules: tests/unit/type_rules.c $(UNIT_SRCS) $(HEADERS)
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(WARNFLAGS) tests/unit/type_rules.c $(UNIT_SRCS) -o $@
+
+# the JSON reader under the sanitizers: what it's given comes from outside
+$(BUILD)/unit/json: tests/unit/json.c src/util/json.c include/util/json.h
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(WARNFLAGS) -g -fsanitize=address,undefined -fno-sanitize-recover=all tests/unit/json.c src/util/json.c -o $@
 
 unit: $(UNIT_TESTS)
 	@for t in $(UNIT_TESTS); do ./$$t || exit 1; done

@@ -10,6 +10,7 @@ Each stage is a folder under `src/`. Its public API is one header in `include/` 
 - `src/driver/` — What the commands are built from (`include/driver.h`):
   - `pipeline.c` — `transpile()`: lex → parse → check → codegen, including registry setup. It parses the main file, then every module its `use` lines name (each file once: next to the file, else in the standard library, `resolve_module()`), and merges their functions, globals and pods into one program
   - `ide.c` — `wlang ide-info`: a file's errors and every name's type and declaration, as JSON, for editors (`analyze()` in pipeline.c runs the stages without codegen, on unsaved text; the lexer tracks columns and the checker records what each name resolves to)
+  - `lsp.c` — `wlang lsp`: a language server over stdin / stdout. It keeps each open file's text and runs `wlang ide-info` on it (a fresh process) on every change, to publish errors and answer hover and go-to-definition
   - `toolchain.c` — Calling the C compiler (`$CC`, else `cc`) with the program's `ext lib` libraries (flags from `pkg-config`, else `-lname`), running the program, temp directories
 - `src/core/ast.c` — AST node creation and memory management (`include/ast.h`). Constructors only build nodes; they never look names up or report errors. `include/types.h` holds the shared enums: `TokenType`, `DataType`, `NodeType`, `OperatorType`, plus shared structs
 - `src/core/user_types.c` — Types a program defines (pods) or builds (`vec[T]`), numbered from `TYPE_USER_BASE` so they're still a `DataType` (`include/user_types.h`). The type registry's lookups fall back to it
@@ -48,6 +49,8 @@ Each stage is a folder under `src/`. Its public API is one header in `include/` 
   - `c_syntax.h` — `#define` constants for all C syntax strings (keywords, operators, punctuation, escapes)
 - `site/` — The website (wlang.dev): static HTML/CSS and a small highlighter script, deployed to Cloudflare Pages with `npx wrangler pages deploy site`. Every complete W program in it is run by `tests/driver/test.sh`
 - `src/util/map.c` — Generic hashmap used internally by the registries
+- `src/util/json.c` — A small JSON reader and writer (`include/util/json.h`), for the language server
+- `editors/vscode/` — The VS Code extension: a TextMate grammar, language settings, and a client that starts `wlang lsp` (`npm install && npx @vscode/vsce package` makes the `.vsix`). Tested through `tests/lsp/client.py`, which talks to `wlang lsp` as an editor does
 - `src/runtime/` — Helpers for generated programs (not yet linked into them)
 - `stdlib/` — The standard library (`use raylib`): W modules, each optionally with a C helper of the same name compiled with the program. `make install` puts it in `share/wlang/lib`; `standard_library_dir()` (toolchain.c) finds it next to the binary
 

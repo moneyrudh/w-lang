@@ -25,7 +25,7 @@ extern char** environ;
 // ==================== the standard library ====================
 
 // wlang's own path (the file itself, links followed), or NULL
-static char* executable_path(void) {
+char* wlang_executable_path(void) {
 #ifdef __APPLE__
     uint32_t size = 0;
     _NSGetExecutablePath(NULL, &size);
@@ -53,7 +53,7 @@ char* standard_library_dir(void) {
     const char* override = getenv("WLANG_STDLIB");
     if (override && *override) return realpath(override, NULL);
 
-    char* exe = executable_path();
+    char* exe = wlang_executable_path();
     if (!exe) return NULL;
     char* slash = strrchr(exe, '/');
     if (slash) *slash = '\0';   // the folder wlang is in
