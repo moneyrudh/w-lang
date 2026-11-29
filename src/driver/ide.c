@@ -45,8 +45,8 @@ static void json_string(const char* text) {
             c++;
             continue;
         }
-        if (length > 1) {
-            fwrite(c, 1, (size_t)length, out);
+        if (length > 1) {   // one valid UTF-8 character, as it is
+            for (int i = 0; i < length; i++) fputc(c[i], out);
             c += length;
             continue;
         }
