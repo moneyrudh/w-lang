@@ -65,7 +65,7 @@ Status: ✅ done · 🔨 in progress · ⏳ next · ⬜ later · ❓ blocked on 
    copy nothing reads: with a free removed on purpose it stayed at 1.7 MB, 207 MB at `-O0`.)
 4. ✅ **`vec`** (D4, D14, D15). `vec[T]` for any T, literals, indexing with a bounds check that
    stops the program with a trace, copy-on-write, `add` / `pop` / `add_front` / `pop_front` / `len`.
-5. ⬜ **`loop x in v`** (D5), with `loop i, x in v`.
+5. ✅ **`loop x in v`** (D5), with `loop i, x in v`.
 6. ⬜ **Modules** (D6): `use name`, `use folder.name`, qualified names.
 
 ## Step 4 — Games ⬜

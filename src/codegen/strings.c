@@ -223,7 +223,8 @@ bool statement_makes_temps(ASTNode* s) {
             }
             return false;
         case NODE_LOOP:
-            return expression_makes_temps(s->data.loop_statement.condition);
+            return expression_makes_temps(s->data.loop_statement.condition) ||
+                   expression_makes_temps(s->data.loop_statement.iterable);
         case NODE_SKIP:
         case NODE_STOP:
             return false;
@@ -295,7 +296,8 @@ static bool statements_use_str(ASTNode* statements) {
                 }
                 break;
             case NODE_LOOP:
-                if (expression_uses_str(s->data.loop_statement.condition) ||
+                if (expression_uses_str(s->data.loop_statement.iterable) ||
+                    expression_uses_str(s->data.loop_statement.condition) ||
                     statements_use_str(s->data.loop_statement.body)) return true;
                 break;
             default:

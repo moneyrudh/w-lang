@@ -77,9 +77,14 @@ typedef struct ASTNode {
             struct ASTNode* else_branch;  // next elf / nor / else in the chain
         } if_statement;
         struct {
-            struct ASTNode* condition;    // NULL for 'loop forever'
+            struct ASTNode* condition;    // NULL for 'loop forever' (and loop x in v)
             bool negated;                 // loop until
             struct ASTNode* body;
+            // loop x in v / loop i, x in v: iterable is v (NULL for the other loops)
+            struct ASTNode* iterable;
+            char* item;
+            char* index;                  // NULL without one
+            DataType item_type;           // set by the checker
         } loop_statement;
         struct {
             struct ASTNode** args;   // ordinary expressions, printed separated by spaces
@@ -144,6 +149,8 @@ ASTNode* create_binary_expr_node(ASTNode* left, ASTNode* right, OperatorType ope
 ASTNode* create_number_node(long long value, SourceLocation loc);
 ASTNode* create_if_node(ASTNode* condition, bool negated, ASTNode* body, SourceLocation loc);
 ASTNode* create_loop_node(ASTNode* condition, bool negated, ASTNode* body, SourceLocation loc);
+// loop index, item in iterable: takes ownership of everything (index may be NULL)
+ASTNode* create_loop_each_node(char* index, char* item, ASTNode* iterable, ASTNode* body, SourceLocation loc);
 ASTNode* create_jump_node(NodeType type, SourceLocation loc);   // NODE_SKIP or NODE_STOP
 ASTNode* create_string_node(char* value, SourceLocation loc);
 ASTNode* create_variable_node(char* name, SourceLocation loc);

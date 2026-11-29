@@ -110,6 +110,18 @@ ASTNode* create_loop_node(ASTNode* condition, bool negated, ASTNode* body, Sourc
     node->data.loop_statement.condition = condition;
     node->data.loop_statement.negated = negated;
     node->data.loop_statement.body = body;
+    node->data.loop_statement.iterable = NULL;
+    node->data.loop_statement.item = NULL;
+    node->data.loop_statement.index = NULL;
+    node->data.loop_statement.item_type = TYPE_ERROR;
+    return node;
+}
+
+ASTNode* create_loop_each_node(char* index, char* item, ASTNode* iterable, ASTNode* body, SourceLocation loc) {
+    ASTNode* node = create_loop_node(NULL, false, body, loc);
+    node->data.loop_statement.iterable = iterable;
+    node->data.loop_statement.item = item;
+    node->data.loop_statement.index = index;
     return node;
 }
 
@@ -294,6 +306,9 @@ void free_ast(ASTNode* node) {
             case NODE_LOOP:
                 free_ast(node->data.loop_statement.condition);
                 free_ast(node->data.loop_statement.body);
+                free_ast(node->data.loop_statement.iterable);
+                free(node->data.loop_statement.item);
+                free(node->data.loop_statement.index);
                 break;
             case NODE_SKIP:
             case NODE_STOP:

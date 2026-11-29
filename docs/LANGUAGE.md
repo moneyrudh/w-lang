@@ -133,7 +133,7 @@ fun w(): num
 | `log(v)` | ✅ | `[1, 2, 3]`; items print as `log` prints them |
 | Operators on vecs, a vec as a condition | ✅ | Errors: use the items / `v.len > 0` |
 | `ref v[i]` | ✅ | An error: pass the vec |
-| Looping over a vec | 📐 | `loop x in v` (D5): roadmap 3.5 |
+| Looping over a vec | ✅ | `loop x in v`, `loop i, x in v` (§10) |
 
 ## 5. Variables
 
@@ -214,10 +214,11 @@ else
 | `loop forever` | `while (true)` | ✅ |
 | `skip` | `continue` | ✅ |
 | `stop` | `break` (innermost loop) | ✅ |
-| `loop i in 0..10`, `loop item in v`, `loop k, v in m` | — | 💭 replaces `for` from early drafts |
+| `loop x in v`, `loop i, x in v` | `while` over a copy of `v` | ✅ D5. `v` is a vec; the loop goes over `v` as it was when the loop started, so changing `v` in the body doesn't change what it visits. `x` is a copy of each item (change `v[i]` to change the vec); `i` is its index (a `num`). Both exist only inside the loop and hide outer names there. `skip` / `stop` / `ret` work as in any loop. One line: `loop x in v, total = total + x` |
+| `loop i in 0..10`, `loop k, v in m` | — | 💭 |
 | `exit` (end program) | — | 💭 |
 
-Errors (all ✅): `loop` without `while`/`until`/`forever`; `skip` / `stop` outside a loop.
+Errors (all ✅): `loop` without `while`/`until`/`forever`/a name; `skip` / `stop` outside a loop; `loop x in` something that isn't a vec; the same name for the index and the item.
 
 ```
 loop while i < 10

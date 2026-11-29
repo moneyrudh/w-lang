@@ -1,3 +1,4 @@
+#include <string.h>
 #include "checker/internal.h"
 #include "diagnostics.h"
 #include "user_types.h"
@@ -30,7 +31,43 @@ void check_if(ASTNode* node) {
     }
 }
 
+// loop i, x in v: v is a vec; i (a num) and x (a copy of each item) live in the loop's own
+// scope, around the body's
+static void check_loop_each(ASTNode* node) {
+    ASTNode* iterable = node->data.loop_statement.iterable;
+    const char* item = node->data.loop_statement.item;
+    const char* index = node->data.loop_statement.index;
+    int line = node->location.line;
+
+    int errors_before = error_count();
+    DataType type = check_expression(iterable);
+    if (error_count() == errors_before) check_ref_uses(&iterable, 1, iterable ? iterable->location.line : line);
+    DataType item_type = TYPE_ERROR;
+    if (type != TYPE_ERROR && !is_vec_type(type)) {
+        report_error(line, "A loop goes over a vec, and this is %s", get_wlang_type_from_enum(type));
+    } else if (type != TYPE_ERROR) {
+        item_type = vec_element_type(type);
+    }
+    node->data.loop_statement.item_type = item_type;
+
+    push_scope();
+    if (index) declare_variable(index, TYPE_NUM);
+    if (index && strcmp(index, item) == 0) {
+        report_error(line, "The loop's index and item need different names ('%s')", item);
+    } else {
+        declare_variable(item, item_type);
+    }
+    checker_context.loop_depth++;
+    check_block(node->data.loop_statement.body);
+    checker_context.loop_depth--;
+    pop_scope();
+}
+
 void check_loop(ASTNode* node) {
+    if (node->data.loop_statement.iterable) {
+        check_loop_each(node);
+        return;
+    }
     check_condition(node->data.loop_statement.condition);
 
     checker_context.loop_depth++;

@@ -177,6 +177,7 @@
 "while"     { return WHILE; }
 "until"     { return UNTIL; }
 "forever"   { return FOREVER; }
+"in"        { return IN; }
 "skip"      { STATEMENT_KEYWORD(SKIP) }
 "stop"      { STATEMENT_KEYWORD(STOP) }
 

@@ -54,6 +54,7 @@ static bool stops_loop(ASTNode* statements) {
 // `loop forever`, or a loop whose condition is a literal that never ends it
 // (`loop while true`, `loop until false`)
 static bool loops_forever(ASTNode* loop) {
+    if (loop->data.loop_statement.iterable) return false;   // loop x in v ends with v
     ASTNode* condition = loop->data.loop_statement.condition;
     if (condition == NULL) return true;
     return condition->type == NODE_BOOL &&
