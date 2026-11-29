@@ -36,6 +36,18 @@ brew install raylib
 wlang run examples/games/pong.w      # left: W / S, right: up / down, first to 5, Enter to play again
 ```
 
+## Editors
+
+**VS Code:** the W extension colours `.w` files, shows errors as you type, and answers hover and go
+to definition. Install `wlang-<version>.vsix` from the [latest release](https://github.com/moneyrudh/w-lang/releases/latest):
+
+```bash
+code --install-extension wlang-0.3.0.vsix
+```
+
+**Any editor with a language server client** (Neovim, Helix, Zed, ...): run `wlang lsp` for `.w`
+files. It comes with `wlang`.
+
 ## Install
 
 With [Homebrew](https://brew.sh):

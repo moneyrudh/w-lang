@@ -312,6 +312,7 @@ loop until n >= 5, n = n + 1
 
 | Feature | Status | Notes |
 |---|---|---|
+| `wlang lsp` | ✅ | A language server (LSP, over stdin / stdout) for editors: errors as you type, hover (a name's type, a function's signature, a pod's fields), go to definition (into modules and the standard library). Every change is analyzed by `wlang ide-info` in a fresh process. The VS Code extension (`editors/vscode`, a `.vsix` with each release) starts it, and adds syntax colours |
 | `wlang ide-info file.w` (text on stdin) | ✅ | For editors (the language server runs it): the file's errors, and every name in it with its type and where it's declared, as JSON. Unsaved text counts; a module's file can be checked on its own (no `w()` needed) |
 | `wlang` CLI | ✅ | See below. Exits 1 on any W error and writes nothing; 2 on a bad command line. Syntax errors are reported first; type errors only once there are none, so one typo doesn't cascade. Each broken statement gives one syntax error and parsing continues on the next line, so several mistakes are reported in one run. An unclosed bracket is reported on the line where it opened when the next line starts a statement (`dec`, `ret`, `say`, `loop`, …) or the file ends |
 | Run-time errors and traces | ✅ | A run-time error (division or modulo by zero) stops the program and prints the chain of W calls that led to it, innermost first (`in average, line 4` / `called from update, line 7` / …). Up to 20 calls are all shown; a longer chain shows its 10 innermost and 5 outermost. Always on (D12) |

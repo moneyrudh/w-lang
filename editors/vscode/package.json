@@ -1,0 +1,40 @@
+{
+  "name": "wlang",
+  "displayName": "W",
+  "description": "W (wlang.dev): syntax colours, errors as you type, hover and go-to-definition.",
+  "version": "0.3.0",
+  "publisher": "moneyrudh",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/moneyrudh/w-lang" },
+  "homepage": "https://wlang.dev",
+  "engines": { "vscode": "^1.75.0" },
+  "categories": ["Programming Languages"],
+  "main": "./extension.js",
+  "activationEvents": [],
+  "contributes": {
+    "languages": [
+      {
+        "id": "w",
+        "aliases": ["W", "wlang"],
+        "extensions": [".w"],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      { "language": "w", "scopeName": "source.w", "path": "./syntaxes/w.tmLanguage.json" }
+    ],
+    "configuration": {
+      "title": "W",
+      "properties": {
+        "wlang.path": {
+          "type": "string",
+          "default": "wlang",
+          "description": "The wlang command (brew install moneyrudh/w/wlang). Its language server runs as `wlang lsp`."
+        }
+      }
+    }
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  }
+}

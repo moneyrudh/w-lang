@@ -221,6 +221,12 @@ int main(int argc, char** argv) {
         return 0;
     }
 
+    // a language server for editors (VS Code's extension starts it)
+    if (strcmp(argv[1], "lsp") == 0) {
+        if (argc != 2) return usage_error("%s", "lsp takes no arguments (it talks on stdin / stdout)");
+        return lsp_main();
+    }
+
     // for editors (used by the language server): `wlang ide-info file.w < text`
     if (strcmp(argv[1], "ide-info") == 0) {
         if (argc != 3) return usage_error("%s", "ide-info takes one .w file (its text on stdin)");

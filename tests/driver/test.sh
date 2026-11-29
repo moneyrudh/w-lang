@@ -426,6 +426,39 @@ printf 'fun w()\n    log("\xf5\xac")\n    \xfd\n' > bytes.w
 rm -rf lib prog.w edited.w many.w bytes.w
 finish
 
+# ==================== the editor: wlang lsp ====================
+
+begin "wlang lsp: an editor's session (errors, hover, definitions into modules, close, shutdown)"
+verdict=$(python3 "$ROOT/tests/lsp/client.py" "$WLANG" "$CASE")
+[ "$verdict" = "ok" ] || problem "$verdict"
+rm -rf "$CASE"/lib "$CASE"/*.w
+finish
+
+begin "wlang lsp: messages that aren't JSON get an error, and it carries on"
+verdict=$(python3 - "$WLANG" <<'PY'
+import json, subprocess, sys
+server = subprocess.Popen([sys.argv[1], "lsp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+def frame(body):
+    return b"Content-Length: %d\r\n\r\n" % len(body) + body
+messages = [b"{not json", b"[1, 2", b'{"jsonrpc":"2.0","id":7,"method":"textDocument/hover","params":{}}',
+            b'{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{}}}',
+            b'{"jsonrpc":"2.0","id":8,"method":"shutdown"}', b'{"jsonrpc":"2.0","method":"exit"}']
+out, _ = server.communicate(b"".join(frame(m) for m in messages), timeout=10)
+replies = []
+while out:
+    header, _, rest = out.partition(b"\r\n\r\n")
+    length = int(header.split(b":")[1])
+    replies.append(json.loads(rest[:length]))
+    out = rest[length:]
+codes = [r.get("error", {}).get("code") for r in replies[:2]]
+ok = codes == [-32700, -32700] and replies[2] == {"jsonrpc": "2.0", "id": 7, "result": None} \
+     and replies[3].get("id") == 8 and server.returncode == 0
+print("ok" if ok else f"replies {replies}, exit {server.returncode}")
+PY
+)
+[ "$verdict" = "ok" ] || problem "$verdict"
+finish
+
 # ==================== the website ====================
 
 begin "every complete W program on the website (site/) checks, and runs where it can"

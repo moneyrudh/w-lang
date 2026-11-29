@@ -14,7 +14,7 @@ OBJ = $(BUILD)/obj
 
 # Sources, by stage
 SRCS = src/main.c \
-       src/driver/pipeline.c src/driver/ide.c src/driver/toolchain.c \
+       src/driver/pipeline.c src/driver/ide.c src/driver/lsp.c src/driver/toolchain.c \
        src/core/ast.c src/core/diagnostics.c src/core/user_types.c src/core/names.c \
        src/language/token_registry.c src/language/type_registry.c src/language/operators.c \
        src/lexer/layout.c \
@@ -24,7 +24,7 @@ SRCS = src/main.c \
        src/checker/functions.c src/checker/control_flow.c src/checker/scopes.c src/checker/types.c src/checker/pods.c src/checker/refs.c src/checker/vecs.c \
        src/codegen/codegen.c src/codegen/expressions.c src/codegen/statements.c \
        src/codegen/functions.c src/codegen/control_flow.c src/codegen/formatters.c src/codegen/strings.c src/codegen/arithmetic.c src/codegen/pods.c src/codegen/vecs.c \
-       src/util/map.c \
+       src/util/map.c src/util/json.c \
        src/runtime/wlang_runtime.c
 
 # flex output, generated from src/lexer/lexer.l

@@ -43,6 +43,14 @@ int ide_info(const char* path, FILE* source_in, FILE* output);
 // next to wlang (share/wlang/lib when installed, stdlib/ when built in the repo). malloc'd, or NULL
 char* standard_library_dir(void);
 
+// this program's own path (links followed), malloc'd, or NULL
+char* wlang_executable_path(void);
+
+// ==================== lsp.c ====================
+
+// wlang lsp: a language server on stdin / stdout, until the editor says exit. Returns the exit code
+int lsp_main(void);
+
 // $CC, else "cc"
 const char* default_c_compiler(void);
 

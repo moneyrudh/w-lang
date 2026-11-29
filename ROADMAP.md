@@ -85,9 +85,9 @@ server in `wlang` itself, a VS Code extension, and a release that ships them.
 1. ✅ **wlang.dev**: a static site in `site/` (landing page, get started, the tour), minimal and dark in
    JetBrains Mono. Every program on it is run by the driver tests. Deployed with
    `npx wrangler pages deploy site` (the user's Cloudflare account).
-2. ⬜ **`wlang lsp`**: a language server (stdio, JSON-RPC) in the same binary. Done: errors as you type,
-   hover (types), go-to-definition.
-3. ⬜ **VS Code extension**: syntax highlighting and the language server client; a `.vsix`.
+2. ✅ **`wlang lsp`**: a language server (stdio, JSON-RPC) in the same binary: errors as you type,
+   hover (types), go-to-definition. `wlang ide-info` does the analysis.
+3. ✅ **VS Code extension** (`editors/vscode`): syntax highlighting and the language server client; a `.vsix`.
 4. ⬜ **Release 0.3.0**: Homebrew ships `wlang lsp`.
 
 Later (💭): games compiled to WebAssembly and playable on the site; a WebAssembly backend for an

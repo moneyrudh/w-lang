@@ -80,6 +80,17 @@ fun w()
 </section>
 
 <section>
+  <h2>your editor</h2>
+  <p><b>VS Code</b>: the W extension colours W, shows errors as you type, and answers hover and go to definition (into modules too). Get <code>wlang-&lt;version&gt;.vsix</code> from the <a href="https://github.com/moneyrudh/w-lang/releases/latest">latest release</a>, then:</p>
+  <div class="command"><code>code --install-extension wlang-0.3.0.vsix</code><button class="copy">copy</button></div>
+  <p><b>Other editors</b> with a language server client (Neovim, Helix, Zed, ...): start <code>wlang lsp</code> for <code>.w</code> files. It comes with <code>wlang</code>.</p>
+<pre><code><span class="co">-- Neovim (0.11+)</span>
+vim.lsp.config("wlang", { cmd = { "wlang", "lsp" }, filetypes = { "w" } })
+vim.filetype.add({ extension = { w = "w" } })
+vim.lsp.enable("wlang")</code></pre>
+</section>
+
+<section>
   <h2>next</h2>
   <p><a href="tour.html">The tour</a> covers the whole language in one page; <a href="https://github.com/moneyrudh/w-lang/blob/develop/docs/LANGUAGE.md">the reference</a> has every rule and what's still to come.</p>
 </section>
