@@ -23,7 +23,7 @@ Each stage is a folder under `src/`. Its public API is one header in `include/` 
   - `expressions.c` — Precedence chain and operands
   - `statements.c` — Variable declarations, assignment, `log`, type specifiers
   - `functions.c` — Definitions, parameters, calls, `ret`
-  - `control_flow.c` — `say`/`when`/`lest`/`elf`/`nor`/`else`, `loop`, `skip`/`stop`
+  - `control_flow.c` — `say`/`when`/`lest`/`elf`/`nor`/`else`, `loop` (also `loop x in v`), `skip`/`stop`
 - `src/checker/` — Semantic analysis. `check_program()` declares every function first (so calls can precede definitions), then checks each body: resolves names, fills in types, reports type errors
   - `checker.c` — Entry point, the two passes, entry point check
   - `expressions.c` — `check_expression()`: sets `node->expr_type`

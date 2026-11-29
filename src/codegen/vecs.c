@@ -240,7 +240,7 @@ void generate_index(FILE* output, ASTNode* node) {
         if (copy) fputs(C_RPAREN C_RPAREN, output);
         return;
     }
-    fprintf(output, "%s_at(", user_type_c_name(object->expr_type));
+    fprintf(output, C_VEC_AT_OPEN, user_type_c_name(object->expr_type));
     generate(output, object, 0);
     fputs(C_COMMA, output);
     generate(output, node->data.index.index, 0);
@@ -259,7 +259,7 @@ void generate_index_place(FILE* output, ASTNode* node) {
 
 // v.len: W__vec3_t_len(v)
 void generate_vec_length(FILE* output, ASTNode* object, bool in_place) {
-    fprintf(output, "%s_len(", user_type_c_name(object->expr_type));
+    fprintf(output, C_VEC_LEN_OPEN, user_type_c_name(object->expr_type));
     if (in_place) {
         generate_read_place(output, object);
     } else {

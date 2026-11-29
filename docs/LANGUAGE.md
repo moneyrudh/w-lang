@@ -133,7 +133,7 @@ fun w(): num
 | `log(v)` | ✅ | `[1, 2, 3]`; items print as `log` prints them |
 | Operators on vecs, a vec as a condition | ✅ | Errors: use the items / `v.len > 0` |
 | `ref v[i]` | ✅ | An error: pass the vec |
-| Looping over a vec | 📐 | `loop x in v` (D5): roadmap 3.5 |
+| Looping over a vec | ✅ | `loop x in v`, `loop i, x in v` (§10) |
 
 ## 5. Variables
 
@@ -154,7 +154,7 @@ fun w(): num
 | `fun name(a: num, b: real): num` | ✅ | |
 | Omitted return type means `zil` | ✅ | |
 | `ret` / `ret expr` | ✅ | Return type checked against the declaration |
-| Missing `ret` in non-`zil` function is an error | ✅ | Checked per path: every way through the body must end in `ret`. A `say` chain counts when it has an `else` and every branch returns; a `loop forever` (or `loop while true` / `loop until false`) counts when no `stop` leaves it, and the body still needs a `ret` somewhere; other `loop while` / `until` may run zero times, so they don't |
+| Missing `ret` in non-`zil` function is an error | ✅ | Checked per path: every way through the body must end in `ret`. A `say` chain counts when it has an `else` and every branch returns; a `loop forever` (or `loop while true` / `loop until false`) counts when no `stop` leaves it, and the body still needs a `ret` somewhere; other `loop while` / `until`, and `loop x in v`, may run zero times, so they don't |
 | Calls as expressions and statements | ✅ | |
 | Argument count and types checked against the signature | ✅ | Arguments convert like assignments (e.g. `num` → `real`) |
 | `ref` parameters: `fun bounce(b: ref Ball)`, called `bounce(ref b)` | ✅ | D13, D16. The function changes the caller's variable (any type, `str` too). The call must say `ref`; it takes a variable or a field of one (`ref b.pos`), of exactly the parameter's type. A variable passed with `ref` can't be used elsewhere in the same statement (non-overlapping fields can). `ref` goes only before a parameter's type. Inside the function, a ref can be a global under another name (`f(ref g)`): a `str` ref (or a ref to a pod with text, for its text) is read through a copy, like a global, so that's safe; for other types, `log(a, bump_g())` may print `a` before or after the call changes it, as `log(g, bump_g())` already does |
@@ -214,10 +214,11 @@ else
 | `loop forever` | `while (true)` | ✅ |
 | `skip` | `continue` | ✅ |
 | `stop` | `break` (innermost loop) | ✅ |
-| `loop i in 0..10`, `loop item in v`, `loop k, v in m` | — | 💭 replaces `for` from early drafts |
+| `loop x in v`, `loop i, x in v` | `while` over a copy of `v` | ✅ D5. `v` is a vec; the loop goes over `v` as it was when the loop started, so changing `v` in the body doesn't change what it visits. `x` is a copy of each item (change `v[i]` to change the vec); `i` is its index (a `num`). Both exist only inside the loop and hide outer names there; the body shares their scope, so a `dec` in it can't reuse them (as with a function's parameters). `skip` / `stop` / `ret` work as in any loop. One line: `loop x in v, total = total + x`. `in` is a reserved word |
+| `loop i in 0..10`, `loop k, v in m` | — | 💭 |
 | `exit` (end program) | — | 💭 |
 
-Errors (all ✅): `loop` without `while`/`until`/`forever`; `skip` / `stop` outside a loop.
+Errors (all ✅): `loop` without `while`/`until`/`forever`/a name; `skip` / `stop` outside a loop; `loop x in` something that isn't a vec; the same name for the index and the item.
 
 ```
 loop while i < 10

@@ -49,6 +49,7 @@ static TokenMetadata token_metadata[] = {
     {WHILE,         "'while'",       "while", TOKEN_CAT_KEYWORD},
     {UNTIL,         "'until'",       "until", TOKEN_CAT_KEYWORD},
     {FOREVER,       "'forever'",     "forever", TOKEN_CAT_KEYWORD},
+    {IN,            "'in'",          "in",    TOKEN_CAT_KEYWORD},
     {SKIP,          "'skip'",        "skip",  TOKEN_CAT_KEYWORD},
     {STOP,          "'stop'",        "stop",  TOKEN_CAT_KEYWORD},
 

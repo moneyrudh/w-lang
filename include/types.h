@@ -41,6 +41,7 @@ typedef enum {
     WHILE,
     UNTIL,
     FOREVER,
+    IN,
     SKIP,
     STOP,
 

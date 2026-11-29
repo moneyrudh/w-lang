@@ -1,0 +1,13 @@
+total 14 => 14
+first over 3 is at 2 => 2
+none over 9 -1 => -1
+odd before 5: 3 => 3
+went over 5, v now 10 => 5 10
+balls unchanged => [Ball(name: a, hp: 1), Ball(name: b, hp: 2)]
+through the index 10 20 => 10 20
+joined ann;bo; => ann;bo;
+cells 6 => 6
+empty: no items => ok
+inner => inner
+outer again => outer
+found bo => bo

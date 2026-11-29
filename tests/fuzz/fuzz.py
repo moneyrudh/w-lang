@@ -38,6 +38,7 @@ TOKENS = [
     "say b,", "loop while P()", "dec g := P(a: 1 / 0)", "P(a: 1, a: 2)",
     "ref", "ref n", "(ref b.pos)", ": ref num", "ref s, s",
     "vec", "vec[num]", "[", "]", "[1, 2]", "[]", "v[0]", ".add(1)", ".pop()", ".pop_front()", ".len",
+    "in", "loop x in v", "loop i, x in [1, 2]", "loop x in",
 ]
 
 

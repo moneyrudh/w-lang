@@ -1,3 +1,5 @@
+#include <string.h>
+#include <stdlib.h>
 #include <stdio.h>
 #include <stdbool.h>
 
@@ -11,7 +13,8 @@
 // the body after a condition: an indented block, or ", statement" on the same line.
 // a comma before an indented block is allowed. after 'else' / 'loop forever' there's
 // no condition to end, so the comma is optional there too.
-static ASTNode* parse_body(bool comma_required) {
+// `what` is what comes before the body, for the error: "the condition", "the vec"
+static ASTNode* parse_body(bool comma_required, const char* what) {
     bool has_comma = false;
     if (token == COMMA) {
         eat(COMMA);
@@ -23,7 +26,9 @@ static ASTNode* parse_body(bool comma_required) {
     }
 
     if (comma_required && !has_comma) {
-        parser_error("Expected ',' or a new line after the condition");
+        char error_msg[100];
+        snprintf(error_msg, sizeof(error_msg), "Expected ',' or a new line after %s", what);
+        parser_error(error_msg);
     }
 
     // one-line body (a scope of its own, like a block)
@@ -34,7 +39,7 @@ static ASTNode* parse_body(bool comma_required) {
 
 static ASTNode* parse_conditional_branch(bool negated, SourceLocation loc) {
     ASTNode* condition = parse_expression();
-    ASTNode* body = parse_body(true);
+    ASTNode* body = parse_body(true, "the condition");
     return create_if_node(condition, negated, body, loc);
 }
 
@@ -45,7 +50,7 @@ static ASTNode* parse_else_branch(void) {
     switch (token) {
         case ELSE:
             eat(ELSE);
-            return create_if_node(NULL, false, parse_body(false), loc);
+            return create_if_node(NULL, false, parse_body(false, "else"), loc);
         case NOR:
             eat(NOR);
             return parse_conditional_branch(true, loc);
@@ -123,6 +128,44 @@ ASTNode* parse_stray_branch(void) {
 
 // ==================== loops ====================
 
+// loop x in v / loop i, x in v, after 'loop'
+static ASTNode* parse_loop_each(SourceLocation loc) {
+    char* first = strdup(yylval.string);
+    char* second = NULL;
+    if (!first) {
+        fprintf(stderr, "Out of memory\n");
+        exit(1);
+    }
+    eat(IDENTIFIER);
+    if (token == COMMA) {
+        eat(COMMA);
+        if (token != IDENTIFIER) {
+            parser_error("Expected the item's name after the index: loop i, x in v");
+            free(first);
+            return NULL;
+        }
+        second = strdup(yylval.string);
+        if (!second) {
+            fprintf(stderr, "Out of memory\n");
+            exit(1);
+        }
+        eat(IDENTIFIER);
+    }
+    if (token != IN) {
+        // `loop x < 5` (a condition without its while) or `loop x v`: both kinds of loop
+        parser_error("Expected 'while', 'until', 'forever' or a name (loop x in v) after 'loop'");
+        free(first);
+        free(second);
+        return NULL;
+    }
+    eat(IN);
+    ASTNode* iterable = parse_expression();
+    ASTNode* body = parse_body(true, "the vec");
+    // loop i, x in v: the first name is the index
+    return second ? create_loop_each_node(first, second, iterable, body, loc)
+                  : create_loop_each_node(NULL, first, iterable, body, loc);
+}
+
 ASTNode* parse_loop(void) {
     SourceLocation loc = current_location();
     eat(LOOP);
@@ -145,15 +188,17 @@ ASTNode* parse_loop(void) {
             eat(FOREVER);
             comma_required = false;
             break;
+        case IDENTIFIER:
+            return parse_loop_each(loc);
         default:
-            parser_error("Expected 'while', 'until' or 'forever' after 'loop'");
+            parser_error("Expected 'while', 'until', 'forever' or a name (loop x in v) after 'loop'");
             if (token != NEWLINE && token != COMMA) {
                 condition = parse_expression();
             }
             break;
     }
 
-    ASTNode* body = parse_body(comma_required);
+    ASTNode* body = parse_body(comma_required, "the condition");
 
     return create_loop_node(condition, negated, body, loc);
 }

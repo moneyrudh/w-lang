@@ -59,6 +59,10 @@ Implementation details (how the compiler does it) are not listed here.
 - **D15. Array operations** (2026-11-26): `v.add(x)`, `v.pop()`, `v.add_front(x)`, `v.pop_front()`,
   `v.len`. A `vec` is a ring buffer: both ends and `v[i]` are constant time.
 - **D5. Looping over an array** (2026-11-26): `loop x in v`, and `loop i, x in v` with the index.
+  How (2026-11-28, proposed by Claude while implementing; open to change): the loop goes over `v`
+  as it was when the loop started (a copy, cheap with D14), so adding to `v` in the body doesn't
+  change what the loop visits; `x` is a copy of each item (D13), so changing `x` doesn't change `v`
+  (change `v[i]` instead).
 - **D6. Modules** (2026-11-26): `use name` loads `name.w` from the same folder (then the standard
   library); `use folder.name` loads `folder/name.w`. What a module defines is used qualified:
   `use math` then `math.sqrt(2)`. Bringing names in directly (`use math.sqrt`) may come later.
