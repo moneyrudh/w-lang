@@ -11,6 +11,8 @@ typedef struct {
     char** names;
     int count;
     bool has_ext_functions;   // an `ext fun`: C must agree with how it's declared
+    char** c_sources;         // C files compiled with the program (a standard module's NAME.c)
+    int c_source_count;
 } Libraries;
 
 void libraries_free(Libraries* libraries);
@@ -22,6 +24,10 @@ void libraries_free(Libraries* libraries);
 bool transpile(const char* input_path, FILE* output, Libraries* libraries);
 
 // ==================== toolchain.c ====================
+
+// the folder `use` looks in when a module isn't next to the file using it: $WLANG_STDLIB, else
+// next to wlang (share/wlang/lib when installed, stdlib/ when built in the repo). malloc'd, or NULL
+char* standard_library_dir(void);
 
 // $CC, else "cc"
 const char* default_c_compiler(void);

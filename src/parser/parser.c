@@ -323,6 +323,12 @@ static ASTNode* parse_one_statement(void) {
 static char* parser_module = NULL;     // the file's module, or NULL for the main file
 static UseLine* file_uses = NULL;      // its `use` lines, for qualified names
 
+static ModuleResolver resolver = NULL;
+
+void parser_set_resolver(ModuleResolver r) {
+    resolver = r;
+}
+
 void parser_set_module(const char* module) {
     free(parser_module);
     parser_module = module ? name_qualified(NULL, module) : NULL;
@@ -408,7 +414,7 @@ static UseLine* parse_use(void) {
     }
     // the module's id: its path from the main file's folder (this file's folder, then written)
     char* folder = parser_module ? name_module(parser_module) : NULL;
-    use->module = name_qualified(folder, written);
+    use->module = resolver ? resolver(folder, written) : name_qualified(folder, written);
     free(folder);
     use->written = written;
     use->qualifier = last;

@@ -47,6 +47,38 @@ fun w(): num
 | Errors | ✅ | A missing module, the main file using itself, `use` after other declarations, the same `use` twice, two used modules with the same last name, a variable, parameter or loop name named like a used module |
 | `use math.sqrt` (a name brought in directly), privacy | 💭 | |
 
+## 1b. The standard library
+
+`use name` looks for `name.w` next to the file using it, then in the standard library, which ships with
+`wlang` (`share/wlang/lib` next to the binary when installed, `stdlib/` in the repo; `$WLANG_STDLIB`
+overrides it). A standard module can come with a C file of the same name, compiled with the program.
+
+**`raylib`** (✅, needs raylib: `brew install raylib`): a window, drawing, keys and time.
+
+```
+use raylib
+
+fun w()
+    raylib.open(800, 450, "hello")
+    loop while raylib.is_open()
+        raylib.begin_frame()
+        raylib.clear(raylib.black)
+        raylib.rect(20, 60, 100, 40, raylib.red)
+        raylib.text("hello from w", 20, 20, 30, raylib.white)
+        raylib.end_frame()
+    raylib.close()
+```
+
+| What | Notes |
+|---|---|
+| `open(width, height, title)`, `is_open()`, `close()`, `width()`, `height()` | The window; `open` runs at 60 frames a second |
+| `begin_frame()`, `end_frame()`, `frame_time()` | A frame's drawing goes between the two; `frame_time()` is the seconds since the last one (a `real`) |
+| `clear(c)`, `rect(x, y, w, h, c)`, `circle(x, y, r, c)`, `line(x1, y1, x2, y2, thickness, c)` | `real` positions in pixels from the top left |
+| `text(t, x, y, size, c)`, `number(n, x, y, size, c)`, `text_width(t, size)` | `num` positions; `number` draws a `num` (a score) |
+| `is_down(key)`, `was_pressed(key)` | `key_up`, `key_down`, `key_left`, `key_right`, `key_space`, `key_enter`, `key_escape`, `key_w`, `key_a`, `key_s`, `key_d`, `key_p`, `key_r` |
+| `random(low, high)` | A whole number from low to high, both included |
+| `Color(r:, g:, b:, a:)` | 0–255 each; `white`, `black`, `gray`, `dark_gray`, `red`, `orange`, `yellow`, `green`, `blue`, `purple` |
+
 ## 2. Block syntax
 
 | Feature | Status | Notes |

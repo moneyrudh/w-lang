@@ -385,6 +385,32 @@ expect_stderr "Check that each ext fun is declared as C has it"
 rm -f prog.w
 finish
 
+# ==================== the standard library ====================
+
+begin "use finds a standard module (and its C helper) when there's no file next to the program"
+mkdir -p std lib
+printf 'ext fun greet_c(): num\n\nfun greet(): num\n    ret greet_c() + 1\n' > std/greet.w
+printf 'int greet_c(void) { return 41; }\n' > std/greet.c
+printf 'use greet\n\nfun twice(): num\n    ret greet.greet() * 2\n' > lib/user.w
+printf 'use greet\nuse lib.user\n\nfun w(): num\n    log(greet.greet(), user.twice())\n    ret 0\n' > prog.w
+WLANG_STDLIB="$CASE/std" wl run prog.w
+expect_status 0
+expect_stdout "42 84"
+rm -rf std lib prog.w
+finish
+
+begin "use raylib builds and links (where raylib is installed)"
+if pkg-config --exists raylib 2>/dev/null; then
+    printf 'use raylib\n\nfun w()\n    raylib.open(200, 100, "test")\n    loop while raylib.is_open() and false\n        raylib.begin_frame()\n        raylib.clear(raylib.black)\n        raylib.rect(1, 2, 3, 4, raylib.red)\n        raylib.number(7, 1, 1, 10, raylib.white)\n        raylib.end_frame()\n    raylib.close()\n' > game.w
+    wl build game.w -o game
+    expect_status 0
+    expect_file game
+    rm -f game.w game
+else
+    echo "      (raylib isn't installed here: skipped)"
+fi
+finish
+
 # ==================== -O2 keeps the program's meaning ====================
 
 # a loop with no visible effects whose condition never becomes false must keep running: C lets
@@ -410,8 +436,11 @@ finish
 
 begin "make install and uninstall"
 make -s -C "$ROOT" install DESTDIR="$CASE" PREFIX=/usr/test >"$WORK/stdout" 2>"$WORK/stderr" || problem "make install failed"
-expect_files usr/test/bin/wlang
+expect_files usr/test/bin/wlang usr/test/share/wlang/lib/raylib.c usr/test/share/wlang/lib/raylib.w
 "$CASE/usr/test/bin/wlang" run "$GOOD" >/dev/null; [ $? = 7 ] || problem "installed wlang didn't run the program"
+printf 'use raylib\n\nfun w()\n    raylib.close()\n' > "$WORK/uses_raylib.w"
+"$CASE/usr/test/bin/wlang" check "$WORK/uses_raylib.w" >/dev/null 2>&1 || problem "installed wlang didn't find its standard library"
+rm -f "$WORK/uses_raylib.w"
 make -s -C "$ROOT" uninstall DESTDIR="$CASE" PREFIX=/usr/test >/dev/null 2>&1 || problem "make uninstall failed"
 expect_files
 finish

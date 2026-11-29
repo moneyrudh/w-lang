@@ -9,12 +9,72 @@
 #include <sys/wait.h>
 #include <fcntl.h>
 
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
+#include <stdint.h>
+#include <limits.h>
+
 #include "driver.h"
 
 // everything the toolchain runs starts with wlang's environment
 extern char** environ;
 
 #define DEFAULT_CC "cc"
+
+// ==================== the standard library ====================
+
+// wlang's own path (the file itself, links followed), or NULL
+static char* executable_path(void) {
+#ifdef __APPLE__
+    uint32_t size = 0;
+    _NSGetExecutablePath(NULL, &size);
+    char* path = malloc(size + 1);
+    if (!path || _NSGetExecutablePath(path, &size) != 0) {
+        free(path);
+        return NULL;
+    }
+    char* resolved = realpath(path, NULL);
+    free(path);
+    return resolved;
+#else
+    return realpath("/proc/self/exe", NULL);
+#endif
+}
+
+static bool is_directory(const char* path) {
+    DIR* dir = opendir(path);
+    if (dir) closedir(dir);
+    return dir != NULL;
+}
+
+char* standard_library_dir(void) {
+    const char* override = getenv("WLANG_STDLIB");
+    if (override && *override) return strdup(override);
+
+    char* exe = executable_path();
+    if (!exe) return NULL;
+    char* slash = strrchr(exe, '/');
+    if (slash) *slash = '\0';   // the folder wlang is in
+    // installed: <prefix>/bin/wlang and <prefix>/share/wlang/lib; built here: build/wlang and stdlib/
+    const char* candidates[] = { "/../share/wlang/lib", "/../stdlib" };
+    char* found = NULL;
+    for (size_t i = 0; i < sizeof(candidates) / sizeof(candidates[0]) && !found; i++) {
+        size_t size = strlen(exe) + strlen(candidates[i]) + 1;
+        char* dir = malloc(size);
+        if (!dir) {
+            fprintf(stderr, "Out of memory\n");
+            exit(1);
+        }
+        snprintf(dir, size, "%s%s", exe, candidates[i]);
+        if (is_directory(dir)) {
+            found = realpath(dir, NULL);
+        }
+        free(dir);
+    }
+    free(exe);
+    return found;
+}
 
 const char* default_c_compiler(void) {
     const char* cc = getenv("CC");
@@ -153,6 +213,8 @@ bool compile_c(const char* cc, const char* c_path, const char* exe_path, const L
     // The generated C itself has no warnings, so with ext funs every warning is an error
     bool has_ext = libraries && libraries->has_ext_functions;
     if (has_ext) add_arg(&args, "-Werror");
+    // standard modules' C helpers (stdlib/raylib.c), compiled with the program
+    for (int i = 0; libraries && i < libraries->c_source_count; i++) add_arg(&args, libraries->c_sources[i]);
     // ext lib: what pkg-config says (Homebrew's libraries are outside the default paths), else -lname
     for (int i = 0; libraries && i < libraries->count; i++) {
         if (!add_pkg_config_flags(&args, libraries->names[i])) {
