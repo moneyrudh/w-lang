@@ -1,0 +1,8 @@
+area 12 => 12.000000 own area 5 => 5
+circle => Circle(name: ring, r: 2.000000) dot
+module's global 1, main's 100 => 1 100
+made 2, util total 2 => 2 2
+total 14 => 14
+names ab b a => ab b a
+a module's w is a function 7 => 7
+circles 2 3.000000 => 2 3.000000

@@ -34,8 +34,11 @@ static DataType parse_vec_type(void) {
 DataType parse_type_specifier(void) {
     // a name is a type the program defines (a pod); the checker makes sure one exists
     if (token == IDENTIFIER) {
-        DataType type = user_type_named(yylval.string);
+        char* name = strdup(yylval.string);
         eat(IDENTIFIER);
+        name = in_this_module(take_qualified(name));   // shapes.Circle; a module's own Circle
+        DataType type = user_type_named(name);
+        free(name);
         return type;
     }
     if (token == REF) {
@@ -69,6 +72,11 @@ ASTNode* parse_variable_declaration(void) {
     }
     char* name = strdup(yylval.string);
     eat(IDENTIFIER);
+    if (is_module_name(name)) {
+        char error_msg[160];
+        snprintf(error_msg, sizeof(error_msg), "'%s' is the name of a module this file uses: pick another name", name);
+        parser_error(error_msg);
+    }
 
     if (token == INFER_ASSIGN) {
         eat(INFER_ASSIGN);
@@ -131,7 +139,7 @@ ASTNode* parse_pod(void) {
         skip_indented_block();   // its fields, unreported: they'd only cascade
         return NULL;
     }
-    char* name = strdup(yylval.string);
+    char* name = in_this_module(strdup(yylval.string));
     DataType type = user_type_named(name);
     eat(IDENTIFIER);
 

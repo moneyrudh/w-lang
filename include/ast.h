@@ -9,6 +9,16 @@ typedef struct {
     const char* filename;
 } SourceLocation;
 
+// `use lib.util` at the top of a file: the module it loads, and the name the file calls it by
+typedef struct UseLine {
+    char* module;         // the module's id: its path from the main file's folder ("lib.util")
+    char* written;        // as the file wrote it ("util" in lib/other.w), for errors
+    char* qualifier;      // what the file calls it: the last part ("util")
+    char* from;           // the module of the file that has the line (NULL: the main file)
+    int line;
+    struct UseLine* next;
+} UseLine;
+
 // a function's parameter, or a pod's field
 typedef struct Parameter {
     char* name;
@@ -27,6 +37,7 @@ typedef struct ASTNode {
             struct ASTNode* functions;
             struct ASTNode* globals;
             struct ASTNode* pods;       // NODE_POD_DECL list
+            UseLine* uses;              // the file's `use` lines
         } program;
         struct {
             char* name;
@@ -170,6 +181,7 @@ ASTNode* create_method_call_node(ASTNode* object, const char* name, ASTNode** ar
 ASTNode* create_vec_literal_node(ASTNode** items, int count, SourceLocation loc);
 
 void free_parameters(Parameter* parameters);
+void free_uses(UseLine* uses);
 void free_ast(ASTNode* node);
 
 extern ASTNode* ast;

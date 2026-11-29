@@ -62,7 +62,10 @@ void emit_pod_printers(FILE* output, ASTNode* pods) {
         fprintf(output, C_VOID C_SPACE C_POD_PRINT_FORMAT C_PRINT_PARAM C_LBRACE, user_type_c_name(pod->data.pod.type),
                 get_c_type_from_enum(pod->data.pod.type));
         emit_indent(output, 1);
-        fprintf(output, C_PRINTF C_LPAREN C_STRING_QUOTE "%s(" C_STRING_QUOTE C_RPAREN C_SEMICOLON_NL, pod->data.pod.name);
+        // printed as it's written in its file: Circle, not lib.shapes.Circle
+        const char* dot = strrchr(pod->data.pod.name, '.');
+        fprintf(output, C_PRINTF C_LPAREN C_STRING_QUOTE "%s(" C_STRING_QUOTE C_RPAREN C_SEMICOLON_NL,
+                dot ? dot + 1 : pod->data.pod.name);
         for (Parameter* f = pod->data.pod.fields; f; f = f->next) {
             const char* field = mangle_field(f->name);
             emit_indent(output, 1);

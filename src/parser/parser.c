@@ -4,6 +4,7 @@
 
 #include "lexer.h"
 #include "parser.h"
+#include "names.h"
 #include "parser/internal.h"
 #include "diagnostics.h"
 #include "language/token_registry.h"
@@ -265,6 +266,7 @@ static ASTNode* parse_one_statement(void) {
         case IDENTIFIER: {
             char* name = strdup(yylval.string);
             eat(IDENTIFIER);
+            name = take_qualified(name);   // util.speed = 3, util.reset()
 
             ASTNode* node = NULL;
             if (token == DOT || token == LBRACKET) {
@@ -289,6 +291,7 @@ static ASTNode* parse_one_statement(void) {
             } else if (token == ASSIGNMENT) {
                 node = parse_assignment(name, loc);
             } else if (token == LPAREN) {
+                name = in_this_module(name);
                 node = parse_function_call(name, loc);
                 if (node && (token == DOT || token == LBRACKET)) {
                     // make().add(x): the checker reports that it changes nothing that lasts
@@ -314,6 +317,106 @@ static ASTNode* parse_one_statement(void) {
     }
 }
 
+// ==================== modules ====================
+
+static char* parser_module = NULL;     // the file's module, or NULL for the main file
+static UseLine* file_uses = NULL;      // its `use` lines, for qualified names
+
+void parser_set_module(const char* module) {
+    free(parser_module);
+    parser_module = module ? name_qualified(NULL, module) : NULL;
+}
+
+bool in_a_module(void) {
+    return parser_module != NULL;
+}
+
+bool is_module_name(const char* name) {
+    for (UseLine* u = file_uses; u; u = u->next) {
+        if (strcmp(u->qualifier, name) == 0) return true;
+    }
+    return false;
+}
+
+char* take_qualified(char* name) {
+    if (token != DOT) return name;
+    UseLine* use = NULL;
+    for (UseLine* u = file_uses; u; u = u->next) {
+        if (strcmp(u->qualifier, name) == 0) use = u;
+    }
+    if (!use) return name;
+    eat(DOT);
+    if (token != IDENTIFIER && token != MAIN) {   // MAIN: a module's w(), an ordinary function there
+        char error_msg[160];
+        snprintf(error_msg, sizeof(error_msg), "Expected a name after '%s.' (what the module defines)", name);
+        parser_error(error_msg);
+        return name;
+    }
+    char* qualified = name_qualified(use->module, token == MAIN ? token_registry_get_lexeme(MAIN) : yylval.string);
+    eat(token);
+    free(name);
+    return qualified;
+}
+
+char* in_this_module(char* name) {
+    if (!parser_module || strchr(name, '.')) return name;
+    char* qualified = name_qualified(parser_module, name);
+    free(name);
+    return qualified;
+}
+
+static char* copy_text(const char* text) {
+    char* copy = name_qualified(NULL, text);
+    return copy;
+}
+
+// use name / use folder.name: the module's file is name.w / folder/name.w, next to this file
+static UseLine* parse_use(void) {
+    int line = token_line;
+    eat(USE);
+    if (token != IDENTIFIER) {
+        parser_error("Expected a module's name after 'use' (use math, use lib.shapes)");
+        skip_rest_of_line();
+        return NULL;
+    }
+    char* written = copy_text(yylval.string);
+    char* last = copy_text(yylval.string);
+    eat(IDENTIFIER);
+    while (token == DOT) {
+        eat(DOT);
+        if (token != IDENTIFIER) {
+            parser_error("Expected a name after '.' in 'use'");
+            free(written);
+            free(last);
+            skip_rest_of_line();
+            return NULL;
+        }
+        char* longer = name_qualified(written, yylval.string);
+        free(written);
+        written = longer;
+        free(last);
+        last = copy_text(yylval.string);
+        eat(IDENTIFIER);
+    }
+    expect_end_of_statement();
+
+    UseLine* use = malloc(sizeof(UseLine));
+    if (!use) {
+        fprintf(stderr, "Out of memory\n");
+        exit(1);
+    }
+    // the module's id: its path from the main file's folder (this file's folder, then written)
+    char* folder = parser_module ? name_module(parser_module) : NULL;
+    use->module = name_qualified(folder, written);
+    free(folder);
+    use->written = written;
+    use->qualifier = last;
+    use->from = parser_module ? copy_text(parser_module) : NULL;
+    use->line = line;
+    use->next = NULL;
+    return use;
+}
+
 ASTNode* parse(void) {
     prev_token = NEWLINE;
     tokens_consumed = statement_start = 0;
@@ -321,6 +424,31 @@ ASTNode* parse(void) {
     advance();
 
     ASTNode* program = create_program_node(current_location());
+
+    // use lines come first: what follows may name what they load
+    file_uses = NULL;
+    UseLine* last_use = NULL;
+    while (token == USE) {
+        start_statement();
+        UseLine* use = parse_use();
+        if (in_panic()) recover();
+        if (!use) continue;
+        bool same_module = false;
+        for (UseLine* u = file_uses; u; u = u->next) same_module |= strcmp(u->module, use->module) == 0;
+        if (is_module_name(use->qualifier)) {
+            if (same_module) {
+                report_error(use->line, "'%s' is already used above", use->written);
+            } else {
+                report_error(use->line, "Two modules here are called '%s'", use->qualifier);
+            }
+            use->next = NULL;
+            free_uses(use);
+            continue;
+        }
+        if (last_use) last_use->next = use; else program->data.program.uses = use;
+        last_use = use;
+        file_uses = program->data.program.uses;
+    }
 
     // yylex() returns 0 at end of input
     ASTNode* last_function = NULL;
@@ -337,6 +465,12 @@ ASTNode* parse(void) {
         }
         if (token == DEDENT) {
             advance();   // the end of such a block; already reported
+            continue;
+        }
+
+        if (token == USE) {
+            parser_error("'use' goes at the top of the file, before everything else");
+            skip_rest_of_line();
             continue;
         }
 
@@ -359,6 +493,7 @@ ASTNode* parse(void) {
             ASTNode* global = parse_variable_declaration();
             if (in_panic()) recover();
             if (!global) continue;
+            global->data.var_declaration.name = in_this_module(global->data.var_declaration.name);
             if (last_global == NULL) {
                 program->data.program.globals = global;
             } else {
@@ -381,6 +516,7 @@ ASTNode* parse(void) {
         ASTNode* function = parse_function();
         if (in_panic()) recover();
         if (!function) continue;
+        function->data.function.name = in_this_module(function->data.function.name);
 
         if (last_function == NULL) {
             program->data.program.functions = function;
@@ -391,6 +527,7 @@ ASTNode* parse(void) {
     }
 
     lexer_close_brackets();
+    file_uses = NULL;
     return program;
 }
 

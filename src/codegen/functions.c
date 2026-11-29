@@ -1,6 +1,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "names.h"
+#include <stdlib.h>
 #include "codegen/internal.h"
 #include "codegen/c_syntax.h"
 #include "language/type_registry.h"
@@ -54,8 +56,20 @@ void generate_function(FILE* output, ASTNode* node, int indent_level) {
 
     // this call's frame, for traces: W__push("name", W__line); main() has no caller
     emit_indent(output, indent_level + 1);
-    fprintf(output, C_PUSH_FRAME C_LPAREN C_STRING_QUOTE "%s" C_STRING_QUOTE C_COMMA "%s" C_RPAREN C_SEMICOLON_NL,
-            node->data.function.name, entry ? C_ZERO : C_CALL_LINE);
+    // (a module's function by the name its users write, with its file: "util.f (lib/util.w)")
+    const char* name = node->data.function.name;
+    char* module = name_module(name);
+    if (module) {
+        const char* shown = strrchr(module, '.') ? name + (strrchr(module, '.') - module) + 1 : name;
+        char* file = module_file(module);
+        fprintf(output, C_PUSH_FRAME C_LPAREN C_STRING_QUOTE "%s (%s)" C_STRING_QUOTE C_COMMA "%s" C_RPAREN C_SEMICOLON_NL,
+                shown, file, entry ? C_ZERO : C_CALL_LINE);
+        free(file);
+        free(module);
+    } else {
+        fprintf(output, C_PUSH_FRAME C_LPAREN C_STRING_QUOTE "%s" C_STRING_QUOTE C_COMMA "%s" C_RPAREN C_SEMICOLON_NL,
+                name, entry ? C_ZERO : C_CALL_LINE);
+    }
 
     // a parameter the body never reads mustn't make the C compiler warn
     for (Parameter* p = node->data.function.parameters; p; p = p->next) {

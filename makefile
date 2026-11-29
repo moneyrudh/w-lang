@@ -14,7 +14,7 @@ OBJ = $(BUILD)/obj
 # Sources, by stage
 SRCS = src/main.c \
        src/driver/pipeline.c src/driver/toolchain.c \
-       src/core/ast.c src/core/diagnostics.c src/core/user_types.c \
+       src/core/ast.c src/core/diagnostics.c src/core/user_types.c src/core/names.c \
        src/language/token_registry.c src/language/type_registry.c src/language/operators.c \
        src/lexer/layout.c \
        src/parser/parser.c src/parser/expressions.c src/parser/statements.c \
@@ -60,7 +60,7 @@ HEADERS = $(shell find include src -name '*.h')
 # command itself (tests/driver/test.sh)
 UNIT_TESTS = $(BUILD)/unit/type_rules
 
-UNIT_SRCS = src/checker/types.c src/language/operators.c src/core/user_types.c src/util/map.c
+UNIT_SRCS = src/checker/types.c src/language/operators.c src/core/user_types.c src/core/names.c src/util/map.c
 
 $(BUILD)/unit/type_rules: tests/unit/type_rules.c $(UNIT_SRCS) $(HEADERS)
 	@mkdir -p $(dir $@)

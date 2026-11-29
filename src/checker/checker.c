@@ -39,10 +39,12 @@ void check_program(ASTNode* program) {
     // use a global, and a call can come before the function's definition, wherever they are
     declare_pods(program->data.program.pods);
     for (ASTNode* global = program->data.program.globals; global != NULL; global = global->next) {
+        enter_module_of(global->data.var_declaration.name);
         check_global(global);
     }
     declare_functions(functions);
 
+    enter_module_of(NULL);
     ASTNode* entry = find_entry_point(functions);
     if (entry) {
         check_entry_point(entry);
@@ -52,6 +54,7 @@ void check_program(ASTNode* program) {
 
     // pass 2: bodies
     for (ASTNode* function = functions; function != NULL; function = function->next) {
+        enter_module_of(function->data.function.name);
         check_function(function);
     }
 

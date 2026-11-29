@@ -27,6 +27,7 @@ ASTNode* create_program_node(SourceLocation loc) {
     node->data.program.functions = NULL;
     node->data.program.globals = NULL;
     node->data.program.pods = NULL;
+    node->data.program.uses = NULL;
     return node;
 }
 
@@ -220,6 +221,18 @@ ASTNode* create_field_access_node(ASTNode* object, const char* field, SourceLoca
     return node;
 }
 
+void free_uses(UseLine* uses) {
+    while (uses) {
+        UseLine* next = uses->next;
+        free(uses->module);
+        free(uses->written);
+        free(uses->qualifier);
+        free(uses->from);
+        free(uses);
+        uses = next;
+    }
+}
+
 void free_parameters(Parameter* parameters) {
     while (parameters != NULL) {
         Parameter* next = parameters->next;
@@ -240,6 +253,7 @@ void free_ast(ASTNode* node) {
                 free_ast(node->data.program.functions);
                 free_ast(node->data.program.globals);
                 free_ast(node->data.program.pods);
+                free_uses(node->data.program.uses);
                 break;
             case NODE_FUNCTION:
                 free(node->data.function.name);

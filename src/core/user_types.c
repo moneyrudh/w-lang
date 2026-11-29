@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "user_types.h"
+#include "names.h"
 #include "util/map.h"
 
 typedef struct {
@@ -44,12 +45,15 @@ DataType user_type_named(const char* name) {
         if (!user_types) out_of_memory();
     }
 
-    size_t c_size = strlen(name) + sizeof("W___p");
+    // a pod from a module ("lib.shapes.Circle") gets a C name without dots (names.h)
+    size_t c_size = 2 * strlen(name) + sizeof("W___p") + 8;
+    char c_part[c_size];
+    name_for_c(name, c_part, c_size);
     UserType* t = &user_types[user_type_count];
     t->name = strdup(name);
     t->c_name = malloc(c_size);
     if (!t->name || !t->c_name) out_of_memory();
-    snprintf(t->c_name, c_size, "W__%s_p", name);
+    snprintf(t->c_name, c_size, "W__%s_p", c_part);
     t->pod = NULL;
     t->is_vec = false;
     t->element = TYPE_ERROR;

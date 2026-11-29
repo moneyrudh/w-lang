@@ -151,6 +151,15 @@ static ASTNode* parse_loop_each(SourceLocation loc) {
         }
         eat(IDENTIFIER);
     }
+    // like a dec: a loop's name can't be a module's (util.x would mean the module)
+    const char* names[2] = { first, second };
+    for (int i = 0; i < 2; i++) {
+        if (names[i] && is_module_name(names[i])) {
+            char error_msg[160];
+            snprintf(error_msg, sizeof(error_msg), "'%s' is the name of a module this file uses: pick another name", names[i]);
+            parser_error(error_msg);
+        }
+    }
     if (token != IN) {
         // `loop x < 5` (a condition without its while) or `loop x v`: both kinds of loop
         parser_error("Expected 'while', 'until', 'forever' or a name (loop x in v) after 'loop'");

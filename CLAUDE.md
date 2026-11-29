@@ -8,11 +8,12 @@ Each stage is a folder under `src/`. Its public API is one header in `include/` 
 
 - `src/main.c` — The `wlang` command: parses arguments and runs `run` / `build` / `check` (`include/version.h` holds the version)
 - `src/driver/` — What the commands are built from (`include/driver.h`):
-  - `pipeline.c` — `transpile()`: lex → parse → check → codegen for one file, including registry setup
+  - `pipeline.c` — `transpile()`: lex → parse → check → codegen, including registry setup. It parses the main file, then every module its `use` lines name (each file once), and merges their functions, globals and pods into one program
   - `toolchain.c` — Calling the C compiler (`$CC`, else `cc`), running the program, temp directories
 - `src/core/ast.c` — AST node creation and memory management (`include/ast.h`). Constructors only build nodes; they never look names up or report errors. `include/types.h` holds the shared enums: `TokenType`, `DataType`, `NodeType`, `OperatorType`, plus shared structs
 - `src/core/user_types.c` — Types a program defines (pods) or builds (`vec[T]`), numbered from `TYPE_USER_BASE` so they're still a `DataType` (`include/user_types.h`). The type registry's lookups fall back to it
-- `src/core/diagnostics.c` — `report_error(line, fmt, …)` and `error_count()`, used by every stage (`include/diagnostics.h`)
+- `src/core/names.c` — Module-qualified names (`include/names.h`): what a module defines is named `module.name` (`lib.util.speed`, the module being its path from the main file's folder); the parser qualifies a module's own declarations, calls and types, the checker resolves a module's globals, and `name_for_c()` turns qualified names into C names that can't collide with plain ones
+- `src/core/diagnostics.c` — `report_error(line, fmt, …)` and `error_count()`, used by every stage (`include/diagnostics.h`). `diagnostics_set_module()` makes errors name a module's file
 - `src/language/` — W's definition as tables, no stage logic:
   - `token_registry.c` — Map-backed registry of all token metadata (display names, lexemes, categories)
   - `type_registry.c` — Map-backed registry mapping W Lang types to C types, format specifiers, defaults
@@ -124,6 +125,7 @@ tests/run.sh loops # only tests whose path contains "loops" (a feature folder or
 - CI (`.github/workflows/ci.yml`) runs all of these on every PR and push to `develop`: build and tests on Linux and macOS, `analyze` and `fuzz` on Linux, plus a long fuzz run nightly. A PR merges only when CI is green.
 - A fuzz failure saves its input to `build/fuzz-failures/` (an artifact in CI). Turn it into a test in `tests/errors/` or `tests/run/` when fixing it.
 - Tests are grouped by language feature, named after the sections of `docs/LANGUAGE.md` (`blocks`, `comments`, `types`, `variables`, `functions`, `operators`, `control_flow`, `loops`, …), not by compiler stage: every test runs the whole pipeline. Add a new folder when a new section gets its first test.
+- Modules a test uses go in a `lib/` folder next to it (`tests/run/modules/lib/shapes.w`): the runner skips `lib/` folders.
 - `tests/run/<feature>/NAME.w` must build with `wlang build` (C compiled with `-Wall -Wextra -Werror`) and print exactly `NAME.out`. Put `-- exit: N` at the top for a non-zero exit code.
 - `tests/errors/<feature>/NAME.w` must fail `wlang check`. List every expected error as `-- error: line N: message`. Extra errors fail the test, so error cascades get caught.
 - `tests/driver/test.sh` tests the `wlang` command itself (commands, options, exit codes, which files get written). Add a case there when the command line changes.

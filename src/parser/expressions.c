@@ -163,12 +163,23 @@ static ASTNode* parse_factor(void) {
                 eat(STRING_LITERAL);
                 return node;
             }
+        case MAIN:
+            // a module's w() is an ordinary function there (only the main file's starts the program)
+            if (!in_a_module()) {
+                char error_msg[100];
+                snprintf(error_msg, sizeof(error_msg), "Expected a value, got %s", token_registry_describe(token));
+                parser_error(error_msg);
+                return NULL;
+            }
+            /* fall through */
         case IDENTIFIER:
             {
-                char* name = strdup(yylval.string);
-                eat(IDENTIFIER);
+                char* name = strdup(token == MAIN ? token_registry_get_lexeme(MAIN) : yylval.string);
+                eat(token);   // IDENTIFIER, or a module's MAIN
+                name = take_qualified(name);   // util.speed, util.f(), shapes.Circle(r: 1)
 
                 // a name followed by '(' is a call (or a pod value), otherwise a variable
+                if (token == LPAREN) name = in_this_module(name);
                 ASTNode* node = (token == LPAREN)
                     ? parse_function_call(name, loc)
                     : create_variable_node(name, loc);
