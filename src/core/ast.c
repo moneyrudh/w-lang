@@ -170,7 +170,34 @@ ASTNode* create_pod_node(char* name, DataType type, Parameter* fields, int field
     node->data.pod.type = type;
     node->data.pod.fields = fields;
     node->data.pod.field_count = field_count;
-    node->data.pod.owns_text = false;
+    node->data.pod.owns_memory = false;
+    return node;
+}
+
+ASTNode* create_index_node(ASTNode* object, ASTNode* index, SourceLocation loc) {
+    ASTNode* node = new_node(NODE_INDEX, loc);
+    node->data.index.object = object;
+    node->data.index.index = index;
+    return node;
+}
+
+ASTNode* create_method_call_node(ASTNode* object, const char* name, ASTNode** args, int arg_count, SourceLocation loc) {
+    ASTNode* node = new_node(NODE_METHOD_CALL, loc);
+    node->data.method_call.object = object;
+    node->data.method_call.name = strdup(name);
+    if (!node->data.method_call.name) {
+        fprintf(stderr, "Out of memory\n");
+        exit(1);
+    }
+    node->data.method_call.args = args;
+    node->data.method_call.arg_count = arg_count;
+    return node;
+}
+
+ASTNode* create_vec_literal_node(ASTNode** items, int count, SourceLocation loc) {
+    ASTNode* node = new_node(NODE_VEC_LITERAL, loc);
+    node->data.vec_literal.items = items;
+    node->data.vec_literal.count = count;
     return node;
 }
 
@@ -278,6 +305,24 @@ void free_ast(ASTNode* node) {
             case NODE_FIELD_ACCESS:
                 free_ast(node->data.field_access.object);
                 free(node->data.field_access.field);
+                break;
+            case NODE_INDEX:
+                free_ast(node->data.index.object);
+                free_ast(node->data.index.index);
+                break;
+            case NODE_METHOD_CALL:
+                free_ast(node->data.method_call.object);
+                free(node->data.method_call.name);
+                for (int i = 0; i < node->data.method_call.arg_count; i++) {
+                    free_ast(node->data.method_call.args[i]);
+                }
+                free(node->data.method_call.args);
+                break;
+            case NODE_VEC_LITERAL:
+                for (int i = 0; i < node->data.vec_literal.count; i++) {
+                    free_ast(node->data.vec_literal.items[i]);
+                }
+                free(node->data.vec_literal.items);
                 break;
             case NODE_NUMBER:
             case NODE_FLOAT:

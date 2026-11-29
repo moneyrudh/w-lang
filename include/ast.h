@@ -33,12 +33,26 @@ typedef struct ASTNode {
             DataType type;              // the pod's type (user_types.h)
             Parameter* fields;          // name + type of each field, in order
             int field_count;
-            bool owns_text;             // set by the checker: a str field, here or in a pod inside it
+            bool owns_memory;           // set by the checker: a str or vec field, here or in a pod inside it
         } pod;
         struct {
             struct ASTNode* object;
             char* field;
         } field_access;
+        struct {
+            struct ASTNode* object;
+            struct ASTNode* index;
+        } index;
+        struct {
+            struct ASTNode* object;
+            char* name;
+            struct ASTNode** args;
+            int arg_count;
+        } method_call;
+        struct {
+            struct ASTNode** items;
+            int count;
+        } vec_literal;
         struct {
             DataType return_type;
             char* name;
@@ -141,6 +155,12 @@ ASTNode* create_var_declaration_node(char* name, DataType type, ASTNode* init_ex
 ASTNode* create_pod_node(char* name, DataType type, Parameter* fields, int field_count, SourceLocation loc);
 // takes ownership of object; copies field
 ASTNode* create_field_access_node(ASTNode* object, const char* field, SourceLocation loc);
+// takes ownership of object and index
+ASTNode* create_index_node(ASTNode* object, ASTNode* index, SourceLocation loc);
+// takes ownership of object and args (a malloc'd array, NULL when empty); copies name
+ASTNode* create_method_call_node(ASTNode* object, const char* name, ASTNode** args, int arg_count, SourceLocation loc);
+// takes ownership of items (a malloc'd array, NULL when empty)
+ASTNode* create_vec_literal_node(ASTNode** items, int count, SourceLocation loc);
 
 void free_parameters(Parameter* parameters);
 void free_ast(ASTNode* node);

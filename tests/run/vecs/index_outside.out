@@ -1,0 +1,4 @@
+third of [1, 2, 3] 3 => 3
+W error on line 4: index 2 is outside the vec (length 2)
+  in third, line 4
+  called from w, line 9

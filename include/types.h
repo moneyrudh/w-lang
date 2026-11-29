@@ -162,7 +162,10 @@ typedef enum {
     NODE_SKIP,
     NODE_STOP,
     NODE_POD_DECL,       // pod Name with its fields
-    NODE_FIELD_ACCESS    // object.field
+    NODE_FIELD_ACCESS,   // object.field
+    NODE_INDEX,          // object[index]
+    NODE_METHOD_CALL,    // object.name(args): add / pop / add_front / pop_front on a vec
+    NODE_VEC_LITERAL     // [item, ...]
 } NodeType;
 
 #endif

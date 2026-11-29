@@ -23,7 +23,20 @@ Parameter* pod_field(ASTNode* pod, const char* name) {
 }
 
 bool check_type_known(DataType* type, int line) {
-    if (is_user_type(*type) && !user_type_pod(*type)) {
+    // a vec is known when its items' type is (vec[vec[Ball]] down to Ball)
+    DataType inner = *type;
+    while (is_vec_type(inner)) inner = vec_element_type(inner);
+    if (inner == TYPE_ZIL && is_vec_type(*type)) {
+        report_error(line, "A vec's items can't be zil");
+        *type = TYPE_ERROR;
+        return false;
+    }
+    if (is_user_type(inner) && !user_type_pod(inner)) {
+        report_error(line, "Unknown type '%s'", user_type_name(inner));
+        *type = TYPE_ERROR;
+        return false;
+    }
+    if (is_user_type(*type) && !is_vec_type(*type) && !user_type_pod(*type)) {
         report_error(line, "Unknown type '%s'", user_type_name(*type));
         *type = TYPE_ERROR;
         return false;
@@ -50,9 +63,9 @@ static void find_cycles(ASTNode* pod, PodVisit* visits) {
     int index = (int)pod->data.pod.type - TYPE_USER_BASE;
     visits[index].state = IN_PROGRESS;
     int deepest_field = 0;
-    bool owns_text = false;
+    bool owns_memory = false;
     for (Parameter* f = pod->data.pod.fields; f; f = f->next) {
-        owns_text |= f->type == TYPE_STR;
+        owns_memory |= f->type == TYPE_STR || is_vec_type(f->type);   // a vec is memory it owns too
         ASTNode* inner = is_user_type(f->type) ? user_type_pod(f->type) : NULL;
         if (!inner) continue;
         int inner_index = (int)inner->data.pod.type - TYPE_USER_BASE;
@@ -66,12 +79,12 @@ static void find_cycles(ASTNode* pod, PodVisit* visits) {
         }
         if (inner_visit->state == DONE) {
             if (inner_visit->depth > deepest_field) deepest_field = inner_visit->depth;
-            owns_text |= inner->data.pod.owns_text;
+            owns_memory |= inner->data.pod.owns_memory;
         }
     }
     visits[index].state = DONE;
     visits[index].depth = deepest_field + 1;
-    pod->data.pod.owns_text = owns_text;
+    pod->data.pod.owns_memory = owns_memory;
 }
 
 void declare_pods(ASTNode* pods) {
@@ -143,6 +156,7 @@ DataType check_field_access(ASTNode* node) {
     if (object == TYPE_ERROR) return TYPE_ERROR;
 
     const char* field = node->data.field_access.field;
+    if (is_vec_type(object)) return check_vec_field(node);
     ASTNode* pod = is_user_type(object) ? user_type_pod(object) : NULL;
     if (!pod) {
         report_error(node->location.line, "%s has no fields (looking for '%s')", get_wlang_type_from_enum(object), field);
@@ -166,8 +180,9 @@ DataType check_pod_literal(ASTNode* node, ASTNode* pod) {
     bool reported_unnamed = false;
     for (int i = 0; i < count; i++) {
         ASTNode* value = node->data.function_call.args[i];
-        DataType type = value ? check_expression(value) : TYPE_ERROR;
         const char* name = names ? names[i] : NULL;
+        Parameter* field = name ? pod_field(pod, name) : NULL;
+        DataType type = value ? check_expression_expecting(value, field ? field->type : TYPE_INFER) : TYPE_ERROR;
         if (!name) {
             if (!reported_unnamed) {   // once per pod value
                 report_error(line, "Values of pod '%s' need their field's name: %s(field: value, ...)",

@@ -62,8 +62,8 @@ ASTNode* parse_block(void);
 
 ASTNode* parse_expression(void);
 
-// object.field.field... after an operand (each '.' counts toward the nesting limit)
-ASTNode* parse_field_chain(ASTNode* object);
+// .field / .method(args) / [index] after an operand, chained (each counts toward the nesting limit)
+ASTNode* parse_postfix_chain(ASTNode* object);
 
 // the nesting limit for constructs parsed outside expressions.c: enter returns false (after
 // reporting) when one more level would pass MAX_EXPRESSION_DEPTH; leave undoes an enter

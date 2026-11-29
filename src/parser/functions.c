@@ -96,11 +96,11 @@ ASTNode* parse_function(void) {
 
     // omitted return type means zil
     DataType return_type = TYPE_ZIL;
-    if (token_registry_is_type(token) || token == IDENTIFIER) {   // a pod's name too
+    if (token_registry_is_type(token) || token == IDENTIFIER || token == VEC) {   // a pod's name or a vec too
         parser_error("Expected ':' before the return type");
     } else if (token == COLON) {
         eat(COLON);
-        if (!token_registry_is_type(token) && token != IDENTIFIER && token != REF) {   // ref: its own error
+        if (!token_registry_is_type(token) && token != IDENTIFIER && token != REF && token != VEC) {   // ref: its own error
             parser_error("Expected return type after ':'");
         } else {
             return_type = parse_type_specifier();

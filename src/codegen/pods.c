@@ -109,7 +109,7 @@ static void emit_pod_operations(FILE* output, ASTNode* pod, bool prototype) {
     emit_function_head(output, pod, c_name, C_POD_COPY_FORMAT, C_PRINT_PARAM, prototype);
     if (!prototype) {
         for (Parameter* f = pod->data.pod.fields; f; f = f->next) {
-            if (!type_owns_text(f->type)) continue;
+            if (!type_owns_memory(f->type)) continue;
             char field[600];
             snprintf(field, sizeof(field), C_PRINT_FIELD_OF_V, mangle_field(f->name));
             emit_indent(output, 1);
@@ -124,7 +124,7 @@ static void emit_pod_operations(FILE* output, ASTNode* pod, bool prototype) {
     emit_function_head(output, pod, C_VOID, C_POD_FREE_FORMAT, C_PRINT_PARAM, prototype);
     if (!prototype) {
         for (Parameter* f = pod->data.pod.fields; f; f = f->next) {
-            if (!type_owns_text(f->type)) continue;
+            if (!type_owns_memory(f->type)) continue;
             char field[600];
             snprintf(field, sizeof(field), C_PRINT_FIELD_OF_V, mangle_field(f->name));
             emit_indent(output, 1);
@@ -148,7 +148,7 @@ static void emit_pod_operations(FILE* output, ASTNode* pod, bool prototype) {
     emit_function_head(output, pod, c_name, C_POD_TEMP_FORMAT, C_PRINT_PARAM, prototype);
     if (!prototype) {
         for (Parameter* f = pod->data.pod.fields; f; f = f->next) {
-            if (!type_owns_text(f->type)) continue;
+            if (!type_owns_memory(f->type)) continue;
             emit_indent(output, 1);
             emit_temp_open(output, f->type);
             fprintf(output, C_PRINT_FIELD_OF_V C_RPAREN C_SEMICOLON_NL, mangle_field(f->name));
@@ -161,10 +161,10 @@ static void emit_pod_operations(FILE* output, ASTNode* pod, bool prototype) {
 void emit_pod_ownership(FILE* output, ASTNode* pods) {
     // prototypes first: a pod's functions call those of the pods inside it
     for (ASTNode* pod = pods; pod; pod = pod->next) {
-        if (pod->data.pod.owns_text) emit_pod_operations(output, pod, true);
+        if (pod->data.pod.owns_memory) emit_pod_operations(output, pod, true);
     }
     for (ASTNode* pod = pods; pod; pod = pod->next) {
-        if (pod->data.pod.owns_text) emit_pod_operations(output, pod, false);
+        if (pod->data.pod.owns_memory) emit_pod_operations(output, pod, false);
     }
 }
 
@@ -204,7 +204,8 @@ static void emit_pod_value(FILE* output, DataType pod_type, ASTNode* call, bool 
         generate_expression_with_cast(output, call->data.function_call.args[i], pod_field_type(pod, name));
     }
     for (Parameter* f = pod->data.pod.fields; f; f = f->next) {
-        if (!type_owns_text(f->type) || is_given(call, f->name)) continue;
+        // (a vec left out is the empty vec: zero)
+        if (!type_owns_memory(f->type) || is_vec_type(f->type) || is_given(call, f->name)) continue;
         if (!first) fputs(C_COMMA, output);
         first = false;
         fprintf(output, C_FIELD_SELECT C_ASSIGN, mangle_field(f->name));
@@ -238,13 +239,21 @@ static ASTNode* chain_root(ASTNode* node) {
 }
 
 void generate_field_access(FILE* output, ASTNode* node) {
+    ASTNode* root = chain_root(node);
+    bool in_place = root && (root->data.variable.is_global || root->data.variable.is_ref);
+
+    // v.len (of a global or ref vec, read where it is)
+    if (is_vec_type(node->data.field_access.object->expr_type)) {
+        generate_vec_length(output, node->data.field_access.object, in_place);
+        return;
+    }
+
     // a field of a global or ref pod: read from its place, not from a copy of the whole pod
     // (generate_variable copies those when they own text). Only text needs the copy, for the
     // same reason: a call in the expression may replace it. W__temp(W__str_copy(W__g_v.W__name_m))
-    ASTNode* root = chain_root(node);
-    if (root && (root->data.variable.is_global || root->data.variable.is_ref)) {
+    if (in_place) {
         DataType type = node->expr_type;
-        bool copy = type_owns_text(type);
+        bool copy = type_owns_memory(type);
         if (copy) {
             emit_temp_open(output, type);
             emit_copy_open(output, type);

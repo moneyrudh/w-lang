@@ -85,10 +85,20 @@ static DataType expression_type(ASTNode* node) {
         case NODE_UNARY_EXPR:    return check_unary_expr(node);
         case NODE_FUNCTION_CALL: return check_call(node);
         case NODE_FIELD_ACCESS:  return check_field_access(node);
+        case NODE_INDEX:         return check_index(node);
+        case NODE_METHOD_CALL:   return check_method_call(node);
+        case NODE_VEC_LITERAL:   return check_vec_literal(node, TYPE_INFER);
         default:
             report_error(node->location.line, "Unknown expression type");
             return TYPE_ERROR;
     }
+}
+
+DataType check_expression_expecting(ASTNode* node, DataType expected) {
+    if (!node) return TYPE_ERROR;
+    if (node->type != NODE_VEC_LITERAL) return check_expression(node);
+    node->expr_type = check_vec_literal(node, expected);
+    return node->expr_type;
 }
 
 DataType check_expression(ASTNode* node) {

@@ -10,6 +10,27 @@
 #include "user_types.h"
 #include "diagnostics.h"
 
+// vec[T], T any type (a vec too): how deeply vecs nest in a type
+#define MAX_TYPE_DEPTH 32
+static int type_depth = 0;
+
+static DataType parse_vec_type(void) {
+    eat(VEC);
+    if (!eat(LBRACKET)) return TYPE_ERROR;
+    if (type_depth >= MAX_TYPE_DEPTH) {
+        char error_msg[100];
+        snprintf(error_msg, sizeof(error_msg), "Type too deeply nested (more than %d vecs inside each other)",
+                 MAX_TYPE_DEPTH);
+        parser_error(error_msg);
+        return TYPE_ERROR;
+    }
+    type_depth++;
+    DataType element = parse_type_specifier();
+    type_depth--;
+    if (element == TYPE_ERROR || !eat(RBRACKET)) return TYPE_ERROR;
+    return user_type_vec(element, get_wlang_type_from_enum(element));
+}
+
 DataType parse_type_specifier(void) {
     // a name is a type the program defines (a pod); the checker makes sure one exists
     if (token == IDENTIFIER) {
@@ -21,8 +42,11 @@ DataType parse_type_specifier(void) {
         parser_error("'ref' only goes before a parameter's type (b: ref Ball)");
         return TYPE_ERROR;
     }
+    if (token == VEC) {
+        return parse_vec_type();
+    }
     if (!token_registry_is_type(token)) {
-        parser_error("Expected a type (num, real, chr, str, bool, zil, or a pod's name)");
+        parser_error("Expected a type (num, real, chr, str, bool, zil, vec[...], or a pod's name)");
         return TYPE_ERROR;
     }
 

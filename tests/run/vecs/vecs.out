@@ -1,0 +1,22 @@
+v [1, 2, 3] 3 => [1, 2, 3] 3
+v[0] v[2] 1 3 => 1 3
+v[1] = 20 [1, 20, 3] => [1, 20, 3]
+reals [1.000000, 2.500000] => [1.000000, 2.500000]
+mixed [1.000000, 2.500000] => [1.000000, 2.500000]
+flags [true, false] => [true, false]
+letters [a, b] => [a, b]
+empty [] 0 => [] 0
+empty again [] => []
+q [0, 1, 2, 3] => [0, 1, 2, 3]
+popped 3 0 [1, 2] => 3 0 [1, 2]
+a unchanged [1, 2, 3] => [1, 2, 3] b [100, 2, 3, 4] => [100, 2, 3, 4]
+a still [1, 2, 3] => [1, 2, 3] c [99, 2, 3, 5] => [99, 2, 3, 5]
+total 6 => 6
+filled [0, 1, 2, 3] => [0, 1, 2, 3]
+big 1000 500 499 => 1000 500 499
+words [a, b, cd] more [a!, b] => [a, b, cd] [a!, b]
+team => Team(name: reds, players: [Ball(name: ann, hp: 3), Ball(name: bo, hp: 6), Ball(name: cy, hp: 0)])
+names [ann, bo, cy] => [ann, bo, cy]
+copy zed, team ann => zed ann
+grid [[1, 2], [3, 4], []] 4 => [[1, 2], [3, 4], []] 4
+scores [10, 20, 30] 60 => [10, 20, 30] 60

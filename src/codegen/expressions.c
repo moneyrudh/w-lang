@@ -76,7 +76,7 @@ void generate_variable(FILE* output, ASTNode* node) {
     // (a pod with text the same way: W__Ball_p_temp(W__Ball_p_copy(W__g_v)))
     bool is_ref = node->data.variable.is_ref;
     DataType type = node->expr_type;
-    if ((node->data.variable.is_global || is_ref) && type_owns_text(type)) {
+    if ((node->data.variable.is_global || is_ref) && type_owns_memory(type)) {
         emit_temp_open(output, type);
         emit_copy_open(output, type);
         fprintf(output, "%s" C_RPAREN C_RPAREN, variable_c_name(node->data.variable.name, is_ref));
@@ -86,6 +86,10 @@ void generate_variable(FILE* output, ASTNode* node) {
 }
 
 void generate_place(FILE* output, ASTNode* node) {
+    if (node->type == NODE_INDEX) {
+        generate_index_place(output, node);
+        return;
+    }
     if (node->type == NODE_FIELD_ACCESS) {
         generate_place(output, node->data.field_access.object);
         fprintf(output, C_FIELD_SELECT, mangle_field(node->data.field_access.field));
