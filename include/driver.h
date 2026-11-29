@@ -10,6 +10,7 @@
 typedef struct {
     char** names;
     int count;
+    bool has_ext_functions;   // an `ext fun`: C must agree with how it's declared
 } Libraries;
 
 void libraries_free(Libraries* libraries);

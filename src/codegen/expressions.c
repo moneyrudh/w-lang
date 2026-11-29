@@ -256,6 +256,8 @@ void generate_function_call(FILE* output, ASTNode* node, int indent_level) {
     // fun is C's own: its C name, its arguments only
     const char* ext = node->data.function_call.ext_name;
     if (ext) {
+        // a C result left unused (abs(-3) as a statement) would make C warn
+        if (indent_level > 0 && node->expr_type != TYPE_ZIL) fputs(C_VOID_CAST, output);
         fprintf(output, "%s" C_LPAREN, ext);
     } else {
         fprintf(output, "%s" C_LPAREN "%d", mangle_identifier(node->data.function_call.name, true),

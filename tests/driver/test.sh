@@ -354,6 +354,37 @@ PY
 rm -f fast.w fast
 finish
 
+# ==================== ext: calling C ====================
+
+# a --cc that logs its arguments, then compiles
+make_logging_cc() {
+    printf '#!/bin/sh\necho "$@" >> "%s/cc.log"\nexec %s "$@"\n' "$CASE" "${CC:-cc}" > logging-cc
+    chmod +x logging-cc
+}
+
+begin "ext lib: libraries linked once each, in the order written, -lname when pkg-config doesn't know one"
+make_logging_cc
+mkdir lib
+printf 'ext lib "pthread"\next lib "m"\n\next fun sqrtf(x: real): real\n' > lib/helper.w
+printf 'use lib.helper\n\next lib "m"\next lib "pthread"\n\nfun w(): num\n    log(helper.sqrtf(16))\n    ret 0\n' > prog.w
+wl build prog.w -o prog --cc "$CASE/logging-cc"
+expect_status 0
+line=$(tail -1 cc.log)
+case "$line" in *"-lm -lpthread"*) ;; *) problem "libraries not linked in order, once each: $line" ;; esac
+[ "$(echo "$line" | grep -o -- '-lm' | wc -l | tr -d ' ')" = 1 ] || problem "-lm more than once: $line"
+case "$line" in *"-Werror"*) ;; *) problem "no -Werror with ext funs: $line" ;; esac
+[ "$(./prog)" = "4.000000" ] || problem "the program printed $(./prog)"
+rm -rf lib prog.w prog logging-cc cc.log
+finish
+
+begin "ext fun declared other than C has it: an error, not a wrong answer"
+printf 'ext lib "m"\next fun sqrt(x: real): real\n\nfun w(): num\n    log(sqrt(2))\n    ret 0\n' > prog.w
+wl run prog.w
+expect_status 1
+expect_stderr "Check that each ext fun is declared as C has it"
+rm -f prog.w
+finish
+
 # ==================== -O2 keeps the program's meaning ====================
 
 # a loop with no visible effects whose condition never becomes false must keep running: C lets

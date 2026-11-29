@@ -200,7 +200,7 @@ fun w(): num
 
 | Feature | Status | Notes |
 |---|---|---|
-| `ext fun Name(params): type` | ✅ | D7. A C function by its C name, with no body; called like any function (from a module, qualified: `cmath.sqrtf(4)`). Parameters are `num` (C `int`), `real` (`float`), `bool` or `str` (`const char*`: C may only read it during the call). It returns `num`, `real`, `bool` or nothing. No `ref`, pods, vecs or `str` results yet. `w()` can't be one. A C function isn't in traces |
+| `ext fun Name(params): type` | ✅ | D7. A C function by its C name, with no body; called like any function (from a module, qualified: `cmath.sqrtf(4)`). Parameters are `num` (C `int`), `real` (`float`), `bool` or `str` (`const char*`: C may only read it during the call). It returns `num`, `real`, `bool` or nothing. No `ref`, pods, vecs or `str` results yet. `w()` can't be one, nor can a C keyword, `main` or a `W__` name; two declarations of one C function must agree. A C function isn't in traces. The declaration must match C's: `real` is C's `float`, so libm's `sqrt` (a `double`) is `sqrtf` here. A mismatch with a function C knows is an error (a program with ext funs is compiled with `-Werror`). `ext` is a reserved word |
 | `ext lib "name"` | ✅ | Links the library: its flags come from `pkg-config` when it knows it (Homebrew's libraries are outside the default paths), else `-lname`. Letters, digits and `_ . + -` only |
 
 ## 7. Operators

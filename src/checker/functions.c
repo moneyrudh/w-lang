@@ -14,9 +14,47 @@ static bool crosses_to_c(DataType type) {
     return type == TYPE_NUM || type == TYPE_REAL || type == TYPE_BOOL;
 }
 
-static void check_ext_signature(ASTNode* function) {
+// C's keywords, main and the generated runtime's own W__ names can't be an ext fun's C name
+static bool usable_c_name(const char* name) {
+    static const char* const keywords[] = {
+        "auto", "break", "case", "char", "const", "continue", "default", "do", "double", "else",
+        "enum", "extern", "float", "for", "goto", "if", "inline", "int", "long", "register",
+        "restrict", "return", "short", "signed", "sizeof", "static", "struct", "switch", "typedef",
+        "union", "unsigned", "void", "volatile", "while", "_Bool", "_Complex", "_Imaginary",
+        "_Alignas", "_Alignof", "_Atomic", "_Generic", "_Noreturn", "_Static_assert", "_Thread_local",
+        "bool", "true", "false", "main",
+    };
+    for (size_t i = 0; i < sizeof(keywords) / sizeof(keywords[0]); i++) {
+        if (strcmp(name, keywords[i]) == 0) return false;
+    }
+    return strncmp(name, "W__", 3) != 0;
+}
+
+// two declarations of one C function (from two modules, say) must agree: C has one of it
+static bool same_signature(ASTNode* a, ASTNode* b) {
+    if (a->data.function.return_type != b->data.function.return_type) return false;
+    Parameter* p = a->data.function.parameters;
+    Parameter* q = b->data.function.parameters;
+    for (; p && q; p = p->next, q = q->next) {
+        if (p->type != q->type) return false;
+    }
+    return !p && !q;
+}
+
+static void check_ext_signature(ASTNode* function, ASTNode* functions) {
     int line = function->location.line;
     const char* name = function->data.function.c_name;
+    if (!usable_c_name(name)) {
+        report_error(line, "ext fun %s: that's a C keyword, main, or a name W's C uses itself", name);
+        return;
+    }
+    for (ASTNode* other = functions; other != function; other = other->next) {
+        if (other->data.function.c_name && strcmp(other->data.function.c_name, name) == 0 &&
+            !same_signature(other, function)) {
+            report_error(line, "ext fun %s is declared elsewhere with other types: C has one %s", name, name);
+            return;
+        }
+    }
     for (Parameter* p = function->data.function.parameters; p; p = p->next) {
         if (p->is_ref) {
             report_error(line, "ext fun %s: parameter '%s' can't be a ref (C gets values: num, real, bool, str)",
@@ -40,7 +78,7 @@ void declare_functions(ASTNode* functions) {
         for (Parameter* p = function->data.function.parameters; p; p = p->next) {
             check_type_known(&p->type, line);
         }
-        if (function->data.function.c_name) check_ext_signature(function);
+        if (function->data.function.c_name) check_ext_signature(function, functions);
         if (find_pod(function->data.function.name)) {
             report_error(line, "'%s' is already a pod's name", function->data.function.name);
         } else if (!declare_function(function)) {

@@ -186,7 +186,13 @@ bool transpile(const char* input_path, FILE* output, Libraries* libraries) {
     if (libraries) {
         libraries->names = NULL;
         libraries->count = 0;
-        if (ok) collect_libraries(ast, libraries);
+        libraries->has_ext_functions = false;
+        if (ok) {
+            collect_libraries(ast, libraries);
+            for (ASTNode* f = ast->data.program.functions; f; f = f->next) {
+                libraries->has_ext_functions |= f->data.function.c_name != NULL;
+            }
+        }
     }
 
     free_ast(ast);

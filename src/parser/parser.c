@@ -541,9 +541,10 @@ ASTNode* parse(void) {
             if (token == IDENTIFIER && strcmp(yylval.string, "lib") == 0) {
                 ExtLibrary* library = parse_ext_library();
                 if (in_panic()) recover();
-                if (library) {
-                    library->next = program->data.program.libraries;
-                    program->data.program.libraries = library;
+                if (library) {   // in the order written: static libraries need it
+                    ExtLibrary** end = &program->data.program.libraries;
+                    while (*end) end = &(*end)->next;
+                    *end = library;
                 }
                 continue;
             }

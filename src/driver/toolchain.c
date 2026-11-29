@@ -148,6 +148,11 @@ bool compile_c(const char* cc, const char* c_path, const char* exe_path, const L
     Args args = { 0 };
     const char* start[] = { cc, "-O2", c_path, "-o", exe_path };
     for (size_t i = 0; i < sizeof(start) / sizeof(start[0]); i++) add_arg(&args, start[i]);
+    // an ext fun declared other than C has it (sqrt with real, which is C's float, where C's
+    // takes a double) is only a warning in C, and the program would run with wrong values.
+    // The generated C itself has no warnings, so with ext funs every warning is an error
+    bool has_ext = libraries && libraries->has_ext_functions;
+    if (has_ext) add_arg(&args, "-Werror");
     // ext lib: what pkg-config says (Homebrew's libraries are outside the default paths), else -lname
     for (int i = 0; libraries && i < libraries->count; i++) {
         if (!add_pkg_config_flags(&args, libraries->names[i])) {
@@ -174,8 +179,10 @@ bool compile_c(const char* cc, const char* c_path, const char* exe_path, const L
         return false;
     }
     if (code != 0) {
-        if (libraries && libraries->count > 0) {
-            fprintf(stderr, "wlang: the C compiler failed. If it's about a library (ext lib), check it's installed.\n");
+        if (has_ext || (libraries && libraries->count > 0)) {
+            fprintf(stderr, "wlang: the C compiler failed. Check that each ext fun is declared as C has it "
+                            "(num is C's int, real its float, bool its bool, str a const char*) and each ext lib "
+                            "is installed.\n");
         } else {
             fprintf(stderr, "wlang: the C compiler rejected the generated code. This is a bug in wlang, please report it.\n");
         }

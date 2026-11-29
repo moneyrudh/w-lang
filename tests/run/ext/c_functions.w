@@ -15,4 +15,6 @@ fun w(): num
     dec written := puts(name)
     log("puts wrote, >= 0 true =>", written >= 0)
     log("isdigit '7' true =>", isdigit('7') != 0)
+    -- a C result can go unused
+    abs(-3)
     ret 0
