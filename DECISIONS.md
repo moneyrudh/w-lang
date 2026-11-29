@@ -8,10 +8,7 @@ Implementation details (how the compiler does it) are not listed here.
 
 ## Open
 
-### D7. Declaring C functions (step 4.1)
-- **Proposal:** `ext fun DrawRectangle(x: num, y: num, w: num, h: num, color: Color)` with no body; the
-  C name is the W name.
-- Alternatives: `ext "c" fun …`; a block `ext raylib` containing several declarations.
+None right now.
 
 ## Decided
 
@@ -72,6 +69,13 @@ Implementation details (how the compiler does it) are not listed here.
   use each other (each file is loaded once); a missing file is an error until a standard library
   exists. A module sees only what it defines and what it uses, not the main file's names; a `w()`
   in a module is an ordinary function there.
+- **D7. Calling C** (2026-11-28, Claude's proposal, approved): `ext fun DrawFPS(x: num, y: num)` at
+  the top level declares a C function by its C name (no body); it's called like any function (in a
+  module, qualified like the rest: `raylib.DrawFPS(10, 10)`). Only values that mean the same in C
+  cross: `num` (int), `real` (float), `bool`, and `str` arguments (`const char*`: C reads them during
+  the call, W keeps them); it returns one of the first three, or nothing. No `ref`, pods or vecs yet.
+  `ext lib "raylib"` links a library (its flags from pkg-config, else `-lraylib`). C structs, as
+  raylib's `Color`, are wrapped by a small C helper that ships with `wlang`, under a W-style API.
 - **`:=` type inference** (2026-11-25): kept. The type is the type of the value, which the checker
   already computes; function signatures always spell out types, so inference stays local. A value with
   no type to take (a `zil` call, later an empty `[]`) is an error asking for the type.

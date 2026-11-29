@@ -19,6 +19,12 @@ typedef struct UseLine {
     struct UseLine* next;
 } UseLine;
 
+// `ext lib "raylib"`: a C library the program links with
+typedef struct ExtLibrary {
+    char* name;
+    struct ExtLibrary* next;
+} ExtLibrary;
+
 // a function's parameter, or a pod's field
 typedef struct Parameter {
     char* name;
@@ -38,6 +44,7 @@ typedef struct ASTNode {
             struct ASTNode* globals;
             struct ASTNode* pods;       // NODE_POD_DECL list
             UseLine* uses;              // the file's `use` lines
+            ExtLibrary* libraries;      // its `ext lib` lines
         } program;
         struct {
             char* name;
@@ -70,6 +77,7 @@ typedef struct ASTNode {
             Parameter* parameters;
             int param_count;
             struct ASTNode* body;
+            char* c_name;               // `ext fun`: the C function it is (no body); else NULL
         } function;
         struct {
             char* target;             // the variable assigned, or the variable a field belongs to
@@ -117,6 +125,7 @@ typedef struct ASTNode {
             bool* arg_is_ref;         // `ref x` arguments (true entries), or NULL when there are none
             int arg_count;
             bool is_pod_literal;      // set by the checker: Name(field: value, ...) builds a pod
+            const char* ext_name;     // set by the checker: a call to an ext fun, by its C name
         } function_call;
         struct {
             long long value;   // as written; the checker reports it if it doesn't fit a num
@@ -182,6 +191,7 @@ ASTNode* create_vec_literal_node(ASTNode** items, int count, SourceLocation loc)
 
 void free_parameters(Parameter* parameters);
 void free_uses(UseLine* uses);
+void free_libraries(ExtLibrary* libraries);
 void free_ast(ASTNode* node);
 
 extern ASTNode* ast;

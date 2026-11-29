@@ -28,6 +28,7 @@ ASTNode* create_program_node(SourceLocation loc) {
     node->data.program.globals = NULL;
     node->data.program.pods = NULL;
     node->data.program.uses = NULL;
+    node->data.program.libraries = NULL;
     return node;
 }
 
@@ -39,6 +40,7 @@ ASTNode* create_function_node(DataType return_type, char* name, Parameter* param
     node->data.function.parameters = parameters;
     node->data.function.param_count = param_count;
     node->data.function.body = body;
+    node->data.function.c_name = NULL;
     return node;
 }
 
@@ -54,6 +56,7 @@ ASTNode* create_function_call_node(char* name, ASTNode** args, int arg_count, So
     node->data.function_call.arg_count = arg_count;
     node->data.function_call.arg_names = NULL;
     node->data.function_call.arg_is_ref = NULL;
+    node->data.function_call.ext_name = NULL;
     node->data.function_call.is_pod_literal = false;
     return node;
 }
@@ -221,6 +224,15 @@ ASTNode* create_field_access_node(ASTNode* object, const char* field, SourceLoca
     return node;
 }
 
+void free_libraries(ExtLibrary* libraries) {
+    while (libraries) {
+        ExtLibrary* next = libraries->next;
+        free(libraries->name);
+        free(libraries);
+        libraries = next;
+    }
+}
+
 void free_uses(UseLine* uses) {
     while (uses) {
         UseLine* next = uses->next;
@@ -254,8 +266,10 @@ void free_ast(ASTNode* node) {
                 free_ast(node->data.program.globals);
                 free_ast(node->data.program.pods);
                 free_uses(node->data.program.uses);
+                free_libraries(node->data.program.libraries);
                 break;
             case NODE_FUNCTION:
+                free(node->data.function.c_name);
                 free(node->data.function.name);
                 free_parameters(node->data.function.parameters);
                 free_ast(node->data.function.body);

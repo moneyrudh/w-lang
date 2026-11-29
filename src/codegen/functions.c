@@ -38,6 +38,17 @@ static const char* c_return_type(ASTNode* function) {
     return get_c_type_from_enum(function->data.function.return_type);
 }
 
+// ext fun DrawFPS(x: num, y: num) -> void DrawFPS(int x, int y); (a str is const char*)
+void generate_ext_declaration(FILE* output, ASTNode* node) {
+    fprintf(output, "%s %s" C_LPAREN, get_c_type_from_enum(node->data.function.return_type), node->data.function.c_name);
+    if (!node->data.function.parameters) fputs(C_VOID, output);
+    for (Parameter* p = node->data.function.parameters; p; p = p->next) {
+        if (p != node->data.function.parameters) fputs(C_COMMA, output);
+        fputs(p->type == TYPE_STR ? C_CONST_STR_TYPE : get_c_type_from_enum(p->type), output);
+    }
+    fprintf(output, C_RPAREN C_SEMICOLON_NL);
+}
+
 void generate_function_declaration(FILE* output, ASTNode* node) {
     emit_function_declaration(output, c_return_type(node),
                               mangle_identifier(node->data.function.name, true),

@@ -81,7 +81,22 @@ static Parameter* parse_parameter_list(int* param_count) {
 }
 
 // fun name(params) [: type] block
+// fun name(params) [: type] block, or (is_ext) `ext fun Name(params) [: type]`: a C function
+// by its C name, with no body
+static ASTNode* parse_function_or_ext(bool is_ext);
+
 ASTNode* parse_function(void) {
+    return parse_function_or_ext(false);
+}
+
+ASTNode* parse_ext_function(void) {
+    if (token == FUN) return parse_function_or_ext(true);
+    parser_error("Expected 'fun' or 'lib' after 'ext' (ext fun DrawFPS(x: num, y: num), ext lib \"raylib\")");
+    skip_rest_of_line();
+    return NULL;
+}
+
+static ASTNode* parse_function_or_ext(bool is_ext) {
     SourceLocation loc = current_location();
     eat(FUN);
 
@@ -119,6 +134,16 @@ ASTNode* parse_function(void) {
         return NULL;
     }
 
+    if (is_ext) {
+        expect_end_of_statement();
+        ASTNode* function = create_function_node(return_type, name, parameters, param_count, NULL, loc);
+        function->data.function.c_name = strdup(name);
+        if (!function->data.function.c_name) {
+            fprintf(stderr, "Out of memory\n");
+            exit(1);
+        }
+        return function;
+    }
     ASTNode* body = parse_block();
     return create_function_node(return_type, name, parameters, param_count, body, loc);
 }

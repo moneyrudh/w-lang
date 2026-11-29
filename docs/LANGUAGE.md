@@ -187,6 +187,22 @@ fun w(): num
 | Argument count and types checked against the signature | ✅ | Arguments convert like assignments (e.g. `num` → `real`) |
 | `ref` parameters: `fun bounce(b: ref Ball)`, called `bounce(ref b)` | ✅ | D13, D16. The function changes the caller's variable (any type, `str` too). The call must say `ref`; it takes a variable or a field of one (`ref b.pos`), of exactly the parameter's type. A variable passed with `ref` can't be used elsewhere in the same statement (non-overlapping fields can). `ref` goes only before a parameter's type. Inside the function, a ref can be a global under another name (`f(ref g)`): a `str` ref (or a ref to a pod with text, for its text) is read through a copy, like a global, so that's safe; for other types, `log(a, bump_g())` may print `a` before or after the call changes it, as `log(g, bump_g())` already does |
 
+## 6a. Calling C
+
+```
+ext lib "m"
+ext fun sqrtf(x: real): real
+
+fun w(): num
+    log(sqrtf(9))            -- 3.000000
+    ret 0
+```
+
+| Feature | Status | Notes |
+|---|---|---|
+| `ext fun Name(params): type` | ✅ | D7. A C function by its C name, with no body; called like any function (from a module, qualified: `cmath.sqrtf(4)`). Parameters are `num` (C `int`), `real` (`float`), `bool` or `str` (`const char*`: C may only read it during the call). It returns `num`, `real`, `bool` or nothing. No `ref`, pods, vecs or `str` results yet. `w()` can't be one, nor can a C keyword, `main` or a `W__` name; two declarations of one C function must agree. A C function isn't in traces. The declaration must match C's: `real` is C's `float`, so libm's `sqrt` (a `double`) is `sqrtf` here. A mismatch with a function C knows is an error (a program with ext funs is compiled with `-Werror`). `ext` is a reserved word |
+| `ext lib "name"` | ✅ | Links the library: its flags come from `pkg-config` when it knows it (Homebrew's libraries are outside the default paths), else `-lname`. Letters, digits and `_ . + -` only |
+
 ## 7. Operators
 
 | Operators | Status | Notes |

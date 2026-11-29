@@ -40,6 +40,7 @@ TOKENS = [
     "vec", "vec[num]", "[", "]", "[1, 2]", "[]", "v[0]", ".add(1)", ".pop()", ".pop_front()", ".len",
     "in", "loop x in v", "loop i, x in [1, 2]", "loop x in",
     "use", "use lib.shapes\n", "shapes.", "shapes.Circle(r: 1)",
+    "ext", "ext fun abs(n: num): num\n", "ext lib \"m\"\n",
 ]
 
 

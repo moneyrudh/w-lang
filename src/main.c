@@ -125,14 +125,15 @@ static int parse_args(int argc, char** argv, Options* opts) {
     return 0;
 }
 
-// transpiles file into c_path; the file is removed again if there were errors
-static bool transpile_to(const char* file, const char* c_path) {
+// transpiles file into c_path (and the libraries it links with); the file is removed again if
+// there were errors
+static bool transpile_to(const char* file, const char* c_path, Libraries* libraries) {
     FILE* output = fopen(c_path, "w");
     if (!output) {
         perror("wlang: can't write C output");
         return false;
     }
-    bool ok = transpile(file, output);
+    bool ok = transpile(file, output, libraries);
     fclose(output);
     if (!ok) {
         remove(c_path);
@@ -141,7 +142,7 @@ static bool transpile_to(const char* file, const char* c_path) {
 }
 
 static int command_check(const Options* opts) {
-    return transpile(opts->file, NULL) ? 0 : 1;
+    return transpile(opts->file, NULL, NULL) ? 0 : 1;
 }
 
 static int command_run(const Options* opts) {
@@ -155,13 +156,15 @@ static int command_run(const Options* opts) {
     char* c_path = path_join(dir, "main.c");
 
     int code = 1;
-    if (transpile_to(opts->file, c_path) && compile_c(opts->cc, c_path, exe_path)) {
+    Libraries libraries = { 0 };
+    if (transpile_to(opts->file, c_path, &libraries) && compile_c(opts->cc, c_path, exe_path, &libraries)) {
         code = run_program(exe_path, opts->program_args, opts->program_arg_count);
         if (code == -1) {
             code = 1;
         }
     }
 
+    libraries_free(&libraries);
     remove_temp_dir(dir);
     free(c_path);
     free(exe_path);
@@ -191,7 +194,9 @@ static int command_build(const Options* opts) {
         c_path = path_join(dir, "main.c");
     }
 
-    bool ok = transpile_to(opts->file, c_path) && compile_c(opts->cc, c_path, exe_path);
+    Libraries libraries = { 0 };
+    bool ok = transpile_to(opts->file, c_path, &libraries) && compile_c(opts->cc, c_path, exe_path, &libraries);
+    libraries_free(&libraries);
 
     if (dir) {
         remove_temp_dir(dir);

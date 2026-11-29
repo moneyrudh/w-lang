@@ -28,6 +28,8 @@ void generate_unary_expr(FILE* output, ASTNode* node, int indent_level);
 
 // as a statement when indent_level > 0, otherwise inline in an expression
 void generate_function_call(FILE* output, ASTNode* node, int indent_level);
+// an ext fun's C prototype
+void generate_ext_declaration(FILE* output, ASTNode* node);
 
 // a variable or a field chain of one, as a place to assign or take the address of: the
 // variable itself (a global str too, not the copy a read makes), then its fields

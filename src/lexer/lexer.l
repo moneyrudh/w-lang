@@ -178,6 +178,7 @@
 "until"     { return UNTIL; }
 "forever"   { return FOREVER; }
 "in"        { return IN; }
+"ext"       { return EXT; }
 "skip"      { STATEMENT_KEYWORD(SKIP) }
 "stop"      { STATEMENT_KEYWORD(STOP) }
 

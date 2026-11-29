@@ -112,6 +112,11 @@ static void load_modules(ASTNode* program, const char* input_path) {
         program->data.program.functions = append_list(program->data.program.functions, &module->data.program.functions);
         program->data.program.globals = append_list(program->data.program.globals, &module->data.program.globals);
         program->data.program.pods = append_list(program->data.program.pods, &module->data.program.pods);
+        // its ext lib lines join the program's
+        ExtLibrary** end = &program->data.program.libraries;
+        while (*end) end = &(*end)->next;
+        *end = module->data.program.libraries;
+        module->data.program.libraries = NULL;
         // its use lines go to the end of the queue
         *queue_end = module->data.program.uses;
         module->data.program.uses = NULL;
@@ -122,7 +127,33 @@ static void load_modules(ASTNode* program, const char* input_path) {
     free(main_path);
 }
 
-bool transpile(const char* input_path, FILE* output) {
+void libraries_free(Libraries* libraries) {
+    for (int i = 0; i < libraries->count; i++) free(libraries->names[i]);
+    free(libraries->names);
+    libraries->names = NULL;
+    libraries->count = 0;
+}
+
+// each library once
+static void collect_libraries(ASTNode* program, Libraries* libraries) {
+    libraries->names = NULL;
+    libraries->count = 0;
+    for (ExtLibrary* l = program->data.program.libraries; l; l = l->next) {
+        bool seen = false;
+        for (int i = 0; i < libraries->count; i++) seen |= strcmp(libraries->names[i], l->name) == 0;
+        if (seen) continue;
+        char** grown = realloc(libraries->names, sizeof(char*) * (size_t)(libraries->count + 1));
+        char* name = strdup(l->name);
+        if (!grown || !name) {
+            fprintf(stderr, "Out of memory\n");
+            exit(1);
+        }
+        libraries->names = grown;
+        libraries->names[libraries->count++] = name;
+    }
+}
+
+bool transpile(const char* input_path, FILE* output, Libraries* libraries) {
     FILE* input = fopen(input_path, "r");
     if (!input) {
         fprintf(stderr, "wlang: can't open '%s': %s\n", input_path, strerror(errno));
@@ -152,6 +183,17 @@ bool transpile(const char* input_path, FILE* output) {
         fprintf(stderr, "Failed to parse program.\n");
     }
     bool ok = ast && error_count() == 0;
+    if (libraries) {
+        libraries->names = NULL;
+        libraries->count = 0;
+        libraries->has_ext_functions = false;
+        if (ok) {
+            collect_libraries(ast, libraries);
+            for (ASTNode* f = ast->data.program.functions; f; f = f->next) {
+                libraries->has_ext_functions |= f->data.function.c_name != NULL;
+            }
+        }
+    }
 
     free_ast(ast);
     ast = NULL;

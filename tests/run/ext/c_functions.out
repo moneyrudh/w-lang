@@ -1,0 +1,6 @@
+abs 5 => 5
+sqrt 3.000000 => 3.000000
+floor 2.000000 => 2.000000
+wlang
+puts wrote, >= 0 true => true
+isdigit '7' true => true

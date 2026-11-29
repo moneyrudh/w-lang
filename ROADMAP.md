@@ -68,9 +68,10 @@ Status: ✅ done · 🔨 in progress · ⏳ next · ⬜ later · ❓ blocked on 
 5. ✅ **`loop x in v`** (D5), with `loop i, x in v`.
 6. ✅ **Modules** (D6): `use name`, `use folder.name`, qualified names.
 
-## Step 4 — Games ⬜
+## Step 4 — Games 🔨
 
-1. ⬜ **Calling C functions** (`ext fun …`), including C structs passed by value. ❓ D7.
+1. ✅ **Calling C functions** (D7): `ext fun …` with values that mean the same in C, `ext lib`.
+   C structs go through a C helper in 4.2.
 2. ⬜ **`raylib.w`**: declarations plus W-style wrappers (`draw_rect`, `key_down`, a game loop helper).
    Done: a window opens and draws from a W program; `wlang` links raylib when a program uses it.
 3. ⬜ **Pong** in W, in `examples/games/`.
