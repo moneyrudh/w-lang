@@ -59,13 +59,18 @@ HEADERS = $(shell find include src -name '*.h')
 
 # Tests: the language (tests/run.sh), unit tests of pure rules (tests/unit/), then the wlang
 # command itself (tests/driver/test.sh)
-UNIT_TESTS = $(BUILD)/unit/type_rules
+UNIT_TESTS = $(BUILD)/unit/type_rules $(BUILD)/unit/json
 
 UNIT_SRCS = src/checker/types.c src/language/operators.c src/core/user_types.c src/core/names.c src/util/map.c
 
 $(BUILD)/unit/type_rules: tests/unit/type_rules.c $(UNIT_SRCS) $(HEADERS)
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(WARNFLAGS) tests/unit/type_rules.c $(UNIT_SRCS) -o $@
+
+# the JSON reader under the sanitizers: what it's given comes from outside
+$(BUILD)/unit/json: tests/unit/json.c src/util/json.c include/util/json.h
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(WARNFLAGS) -g -fsanitize=address,undefined -fno-sanitize-recover=all tests/unit/json.c src/util/json.c -o $@
 
 unit: $(UNIT_TESTS)
 	@for t in $(UNIT_TESTS); do ./$$t || exit 1; done

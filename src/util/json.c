@@ -71,11 +71,15 @@ static void put_utf8(char** out, unsigned long cp) {
     *out = o;
 }
 
-// a string, after its opening quote: malloc'd, or NULL
-static char* read_string(Reader* r) {
-    // the decoded text is never longer than the escaped one
+// a string, after its opening quote: malloc'd (its length in *length), or NULL
+static char* read_string(Reader* r, size_t* length) {
+    // the decoded text is never longer than the escaped one, which ends at the next quote that
+    // isn't escaped (allocating only that much keeps a long input linear)
     const char* start = r->p;
-    char* text = allocate((size_t)(r->end - start) + 1);
+    const char* close = start;
+    while (close < r->end && *close != '"') close += *close == '\\' ? 2 : 1;
+    if (close > r->end) close = r->end;
+    char* text = allocate((size_t)(close - start) + 1);
     char* o = text;
     while (r->p < r->end && *r->p != '"') {
         unsigned char c = (unsigned char)*r->p;
@@ -116,6 +120,7 @@ static char* read_string(Reader* r) {
     if (r->p >= r->end || *r->p != '"') goto bad;
     r->p++;
     *o = '\0';
+    if (length) *length = (size_t)(o - text);
     return text;
 bad:
     free(text);
@@ -161,7 +166,7 @@ static JsonValue* read_value(Reader* r) {
                 skip_space(r);
                 if (r->p >= r->end || *r->p != '"') goto bad;
                 r->p++;
-                key = read_string(r);
+                key = read_string(r, NULL);
                 if (!key) goto bad;
                 skip_space(r);
                 if (r->p >= r->end || *r->p != ':') {
@@ -193,7 +198,7 @@ static JsonValue* read_value(Reader* r) {
     if (c == '"') {
         r->p++;
         v->type = JSON_STRING;
-        v->string = read_string(r);
+        v->string = read_string(r, &v->length);
         if (!v->string) goto bad;
         return v;
     }
@@ -220,8 +225,12 @@ static JsonValue* read_value(Reader* r) {
         char* stop;
         v->number = strtod(number, &stop);
         bool ok = stop == number + length && length > 0;
-        free(number);
-        if (!ok) goto bad;
+        if (!ok) {
+            free(number);
+            goto bad;
+        }
+        v->raw = number;
+        v->length = length;
         v->type = JSON_NUMBER;
         return v;
     }
@@ -250,6 +259,7 @@ void json_free(JsonValue* v) {
     free(v->items);
     free(v->keys);
     free(v->string);
+    free(v->raw);
     free(v);
 }
 
@@ -297,9 +307,25 @@ static int utf8_length(const unsigned char* c) {
     return length;
 }
 
+int json_get_int(const JsonValue* object, const char* key, int fallback, int low, int high) {
+    JsonValue* v = json_get(object, key);
+    if (!v || v->type != JSON_NUMBER || !(v->number >= low && v->number <= high)) return fallback;   // (NaN too)
+    return (int)v->number;
+}
+
 void json_write_string(FILE* out, const char* text) {
+    json_write_bytes(out, text, strlen(text));
+}
+
+void json_write_bytes(FILE* out, const char* text, size_t total) {
     fputc('"', out);
-    for (const unsigned char* c = (const unsigned char*)text; *c;) {
+    const unsigned char* end = (const unsigned char*)text + total;
+    for (const unsigned char* c = (const unsigned char*)text; c < end;) {
+        if (*c == 0) {
+            fputs("\\u0000", out);
+            c++;
+            continue;
+        }
         int length = utf8_length(c);
         if (length == 0) {
             fputs("\\ufffd", out);

@@ -12,6 +12,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "driver.h"
 #include "util/json.h"
@@ -324,16 +325,29 @@ static void walk_program(ASTNode* program) {
 
 static const char* analyzed_path;
 
+// the analyzed file's absolute path (worked out before the analysis: it may not be on disk)
+static char* main_file = NULL;
+
+static char* absolute_path(const char* path) {
+    char* resolved = realpath(path, NULL);
+    if (resolved || path[0] == '/') return resolved ? resolved : strdup(path);
+    char folder[4096];
+    if (!getcwd(folder, sizeof(folder))) return strdup(path);
+    size_t size = strlen(folder) + strlen(path) + 2;
+    char* joined = malloc(size);
+    if (joined) snprintf(joined, size, "%s/%s", folder, path);
+    return joined;
+}
+
 static void write_diagnostics(void) {
     const Diagnostic* list;
     int count = diagnostics_collected(&list);
-    char* main_file = realpath(analyzed_path, NULL);
     fputs("  \"diagnostics\": [", out);
     for (int i = 0; i < count; i++) {
         // a module's errors name its file from the main file's folder (or a standard module's path)
         char* file = NULL;
         if (!list[i].file) {
-            file = main_file ? strdup(main_file) : module_source_path(NULL);
+            file = strdup(main_file ? main_file : analyzed_path);
         } else if (list[i].file[0] == '/') {
             file = strdup(list[i].file);
         } else {
@@ -352,7 +366,6 @@ static void write_diagnostics(void) {
         free(file);
     }
     fputs(count ? "\n  ]" : "]", out);
-    free(main_file);
 }
 
 static bool symbols_written = false;
@@ -390,11 +403,14 @@ int ide_info(const char* path, FILE* source_in, FILE* output) {
 
     out = output;
     analyzed_path = path;
+    main_file = absolute_path(path);
     diagnostics_collect(before_exit);
     analyze(path, source, length, inspect, NULL);
     if (!symbols_written) fputs("{\n  \"symbols\": [],\n", out);
     write_diagnostics();
     fputs("\n}\n", out);
     free(source);
+    free(main_file);
+    main_file = NULL;
     return 0;
 }
