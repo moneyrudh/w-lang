@@ -8,6 +8,7 @@ int raw_yylex(void);
 
 // indentation (in spaces) of the line that follows the last NEWLINE
 extern int line_indent;
+extern int raw_token_column;   // where the token raw_yylex() just returned starts
 
 // frees the layout pass's indentation stack and resets its state (called by lexer_cleanup)
 void layout_cleanup(void);

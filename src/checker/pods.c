@@ -174,6 +174,8 @@ DataType check_field_access(ASTNode* node) {
         report_error(node->location.line, "Pod '%s' has no field '%s'", pod->data.pod.name, field);
         return TYPE_ERROR;
     }
+    node->data.field_access.field_decl = f;
+    node->data.field_access.field_pod = pod;
     return f->type;
 }
 

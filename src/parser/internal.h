@@ -64,6 +64,8 @@ ASTNode* parse_block(void);
 // it's a module this file uses and a '.' follows, the module's name joined with the next one
 // ("util.speed" -> "lib.util.speed"); otherwise name itself
 char* take_qualified(char* name);
+// how long the name take_qualified just took is as written (util.speed: 10), for the editor
+extern int written_length;
 // in a module's file, the module's own name for something it defines or calls (takes ownership)
 char* in_this_module(char* name);
 // is `name` what this file calls a module it uses? (a variable can't be called that)

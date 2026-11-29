@@ -48,7 +48,7 @@ static void check_var_declaration(ASTNode* node) {
     }
 
     // declared even after a type error, so later uses don't cascade into "undefined" errors
-    if (!declare_variable(name, type)) {
+    if (!declare_variable(name, type, node->data.var_declaration.name_loc)) {
         report_error(line, "Variable already declared in this scope");
     }
 }
@@ -193,7 +193,7 @@ void check_global(ASTNode* node) {
         if (node->data.var_declaration.type == TYPE_INFER) {
             node->data.var_declaration.type = TYPE_ERROR;
         }
-        if (!declare_variable(name, node->data.var_declaration.type)) {
+        if (!declare_variable(name, node->data.var_declaration.type, node->data.var_declaration.name_loc)) {
             report_error(node->location.line, "Variable already declared in this scope");
         }
         return;
@@ -220,6 +220,8 @@ static void check_assignment(ASTNode* node) {
         return;
     }
     node->data.assignment.target_is_ref = symbol->is_ref;
+    node->data.assignment.target_decl = symbol->decl;
+    node->data.assignment.target_module = symbol->module;
     if (strcmp(symbol->name, target) != 0) {   // a module's global by its plain name
         free(node->data.assignment.target);
         node->data.assignment.target = strdup(symbol->name);

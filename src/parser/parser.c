@@ -77,7 +77,7 @@ static void advance(void) {
 }
 
 SourceLocation current_location(void) {
-    SourceLocation loc = {token_line, 0, NULL};
+    SourceLocation loc = {token_line, token_column, NULL};
     return loc;
 }
 
@@ -268,11 +268,14 @@ static ASTNode* parse_one_statement(void) {
             char* name = strdup(yylval.string);
             eat(IDENTIFIER);
             name = take_qualified(name);   // util.speed = 3, util.reset()
+            int length = written_length;
 
             ASTNode* node = NULL;
             if (token == DOT || token == LBRACKET) {
                 // a.b[i].c = value, or v.add(x) (a method call is a statement of its own)
-                ASTNode* target = parse_postfix_chain(create_variable_node(name, loc));
+                ASTNode* root = create_variable_node(name, loc);
+                root->data.variable.length = length;
+                ASTNode* target = parse_postfix_chain(root);
                 if (token == ASSIGNMENT) {
                     node = parse_assignment(name, loc);
                     if (node) {
@@ -291,9 +294,11 @@ static ASTNode* parse_one_statement(void) {
                 }
             } else if (token == ASSIGNMENT) {
                 node = parse_assignment(name, loc);
+                if (node) node->data.assignment.target_length = length;
             } else if (token == LPAREN) {
                 name = in_this_module(name);
                 node = parse_function_call(name, loc);
+                if (node) node->data.function_call.name_length = length;
                 if (node && (token == DOT || token == LBRACKET)) {
                     // make().add(x): the checker reports that it changes nothing that lasts
                     node = parse_postfix_chain(node);
@@ -345,7 +350,10 @@ bool is_module_name(const char* name) {
     return false;
 }
 
+int written_length = 0;
+
 char* take_qualified(char* name) {
+    written_length = (int)strlen(name);
     if (token != DOT) return name;
     UseLine* use = NULL;
     for (UseLine* u = file_uses; u; u = u->next) {
@@ -359,7 +367,9 @@ char* take_qualified(char* name) {
         parser_error(error_msg);
         return name;
     }
-    char* qualified = name_qualified(use->module, token == MAIN ? token_registry_get_lexeme(MAIN) : yylval.string);
+    const char* last = token == MAIN ? token_registry_get_lexeme(MAIN) : yylval.string;
+    written_length = (int)(strlen(name) + 1 + strlen(last));   // util . speed
+    char* qualified = name_qualified(use->module, last);
     eat(token);
     free(name);
     return qualified;

@@ -14,7 +14,7 @@ OBJ = $(BUILD)/obj
 
 # Sources, by stage
 SRCS = src/main.c \
-       src/driver/pipeline.c src/driver/toolchain.c \
+       src/driver/pipeline.c src/driver/ide.c src/driver/toolchain.c \
        src/core/ast.c src/core/diagnostics.c src/core/user_types.c src/core/names.c \
        src/language/token_registry.c src/language/type_registry.c src/language/operators.c \
        src/lexer/layout.c \

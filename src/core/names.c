@@ -15,6 +15,31 @@ static char* copy_of(const char* text, size_t length) {
     return copy;
 }
 
+static char** interned = NULL;
+static int interned_count = 0;
+
+const char* name_intern(const char* text) {
+    if (!text) return NULL;
+    for (int i = 0; i < interned_count; i++) {
+        if (strcmp(interned[i], text) == 0) return interned[i];
+    }
+    char** grown = realloc(interned, sizeof(char*) * (size_t)(interned_count + 1));
+    if (!grown) {
+        fprintf(stderr, "Out of memory\n");
+        exit(1);
+    }
+    interned = grown;
+    interned[interned_count] = copy_of(text, strlen(text));
+    return interned[interned_count++];
+}
+
+void names_cleanup(void) {
+    for (int i = 0; i < interned_count; i++) free(interned[i]);
+    free(interned);
+    interned = NULL;
+    interned_count = 0;
+}
+
 char* name_module(const char* name) {
     const char* dot = strrchr(name, '.');
     return dot ? copy_of(name, (size_t)(dot - name)) : NULL;

@@ -19,4 +19,7 @@ bool compare_types(DataType target, DataType value);
 // can `from` be cast to `to` in the generated C?
 bool can_convert_type(DataType from, DataType to);
 
+// false: a program without w() isn't an error (the editor checks a module's file on its own)
+void checker_require_entry_point(bool required);
+
 #endif

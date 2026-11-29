@@ -385,6 +385,47 @@ expect_stderr "Check that each ext fun is declared as C has it"
 rm -f prog.w
 finish
 
+# ==================== the editor: ide-info ====================
+
+begin "ide-info: hovers, definitions (here and in a module), errors, unsaved text, a module alone"
+mkdir -p lib
+printf 'pod Circle\n    r: real\n\nfun area(c: Circle): real\n    ret 3 * c.r * c.r\n' > lib/shapes.w
+# on disk: an older version; the editor's text comes on stdin
+printf 'fun w()\n    log(1)\n' > prog.w
+printf 'use lib.shapes\n\nfun grow(n: ref num)\n    n = n + 1\n\nfun w()\n    dec c := shapes.Circle(r: 2)\n    dec total := 0\n    grow(ref total)\n    log(shapes.area(c), c.r, nope)\n' > edited.w
+verdict=$("$WLANG" ide-info prog.w < edited.w | python3 -c '
+import json, sys, os
+d = json.load(sys.stdin)
+def at(line, col):
+    for s in d["symbols"]:
+        if s["line"] == line and s["column"] <= col < s["column"] + s["length"]:
+            return s
+problems = []
+def expect(ok, what):
+    if not ok: problems.append(what)
+s = at(9, 5);   expect(s and s["hover"] == "fun grow(n: ref num)" and s["definition"]["line"] == 3, "call to grow: %r" % s)
+s = at(9, 14);  expect(s and s["hover"] == "total: num" and s["definition"]["line"] == 8, "total: %r" % s)
+s = at(4, 5);   expect(s and s["hover"] == "n: ref num" and s["definition"]["line"] == 3, "n inside grow: %r" % s)
+s = at(10, 14); expect(s and s["hover"].startswith("fun shapes.area(c: shapes.Circle): real")
+                       and s["definition"]["file"].endswith("lib/shapes.w") and s["definition"]["line"] == 4, "shapes.area: %r" % s)
+s = at(10, 27); expect(s and s["hover"] == "r: real" and s["definition"]["file"].endswith("lib/shapes.w"), "field r: %r" % s)
+s = at(7, 14);  expect(s and s["hover"].startswith("pod shapes.Circle"), "shapes.Circle value: %r" % s)
+expect([x["message"] for x in d["diagnostics"]] == ["Undefined variable: '"'"'nope'"'"'"], "diagnostics: %r" % d["diagnostics"])
+expect(all(x["line"] == 10 and x["file"].endswith("prog.w") for x in d["diagnostics"]), "diagnostic place: %r" % d["diagnostics"])
+print("; ".join(problems) or "ok")
+')
+[ "$verdict" = "ok" ] || problem "$verdict"
+# a module's file on its own: no w() needed, and nothing to report
+[ "$("$WLANG" ide-info lib/shapes.w < lib/shapes.w | python3 -c 'import json,sys; print(len(json.load(sys.stdin)["diagnostics"]))')" = 0 ] || problem "a module alone has diagnostics"
+# too many errors: still JSON, with them
+printf 'fun w()\n    log(a)\n    log(b)\n    log(c)\n    log(d)\n    log(e)\n    log(f)\n' > many.w
+[ "$("$WLANG" ide-info many.w < many.w | python3 -c 'import json,sys; print(len(json.load(sys.stdin)["diagnostics"]) >= 5)')" = True ] || problem "too many errors: not JSON"
+# bytes that aren't UTF-8 (a file can have any): still valid JSON
+printf 'fun w()\n    log("\xf5\xac")\n    \xfd\n' > bytes.w
+"$WLANG" ide-info bytes.w < bytes.w | python3 -c 'import json,sys; json.load(sys.stdin)' 2>/dev/null || problem "bytes that aren't UTF-8: not JSON"
+rm -rf lib prog.w edited.w many.w bytes.w
+finish
+
 # ==================== the website ====================
 
 begin "every complete W program on the website (site/) checks, and runs where it can"

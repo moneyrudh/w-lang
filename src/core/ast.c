@@ -9,8 +9,9 @@
 ASTNode* ast = NULL;
 
 // a node with every common field set; the caller fills in node->data
+// every field starts zeroed (NULL, false, 0): constructors set what they take
 static ASTNode* new_node(NodeType type, SourceLocation loc) {
-    ASTNode* node = malloc(sizeof(ASTNode));
+    ASTNode* node = calloc(1, sizeof(ASTNode));
     if (!node) {
         fprintf(stderr, "Out of memory\n");
         exit(1);

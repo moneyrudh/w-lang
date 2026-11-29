@@ -69,6 +69,7 @@ ASTNode* parse_postfix_chain(ASTNode* object) {
             parser_error("Expected a field name after '.'");
             break;
         }
+        loc = current_location();   // a field's (or method's) name, for the editor
         char* name = strdup(yylval.string);
         if (!name) {
             fprintf(stderr, "Out of memory\n");
@@ -180,9 +181,12 @@ static ASTNode* parse_factor(void) {
 
                 // a name followed by '(' is a call (or a pod value), otherwise a variable
                 if (token == LPAREN) name = in_this_module(name);
+                int length = written_length;
                 ASTNode* node = (token == LPAREN)
                     ? parse_function_call(name, loc)
                     : create_variable_node(name, loc);
+                if (node && node->type == NODE_VARIABLE) node->data.variable.length = length;
+                if (node && node->type == NODE_FUNCTION_CALL) node->data.function_call.name_length = length;
                 free(name);
                 return parse_postfix_chain(node);
             }

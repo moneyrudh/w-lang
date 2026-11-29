@@ -21,6 +21,7 @@ extern YYSTYPE yylval;
 extern FILE* yyin;
 extern int yylineno;     // line flex is currently reading
 extern int token_line;   // source line of the token yylex() just returned
+extern int token_column; // its column (1-based, in bytes; 0 for INDENT / DEDENT / NEWLINE)
 
 // next token, with NEWLINE / INDENT / DEDENT for line structure (see lexer/layout.c)
 int yylex(void);

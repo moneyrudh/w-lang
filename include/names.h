@@ -20,6 +20,10 @@ char* name_qualified(const char* module, const char* name);
 // "3lib4util_speed"). W names can't start with a digit, so the two kinds never collide
 void name_for_c(const char* name, char* out, size_t size);
 
+// one lasting copy of text (the same text, the same pointer); freed by names_cleanup()
+const char* name_intern(const char* text);
+void names_cleanup(void);
+
 // "lib/util.w" for module "lib.util", as a malloc'd string ("stdlib/raylib.w" for a standard one)
 char* module_file(const char* module);
 
