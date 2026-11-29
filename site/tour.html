@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tour · W</title>
+<meta name="description" content="W: a small language with its own keywords and indentation-based blocks that compiles to C. Install with Homebrew; make games with raylib.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><div class="wrap">
+  <a class="logo" href="./">w<span>lang</span></a>
+  <nav>
+    <a href="start.html">get started</a>
+    <a href="tour.html" class="here">tour</a>
+    <a href="https://github.com/moneyrudh/w-lang">github</a>
+  </nav>
+</div></header>
+
+<main class="wrap">
+<div class="hero"><h1>the tour</h1><p>All of W, by example. Everything here runs.</p></div>
+
+<section>
+  <h2>blocks and comments</h2>
+  <p>Blocks are indented (spaces). A one-line block follows a comma.</p>
+<pre class="w"><code>-- a comment
+---
+a longer one
+---
+note a doc comment
+fun w()
+    say true
+        log("a block")
+    say true, log("one line")</code></pre>
+</section>
+
+<section>
+  <h2>types and variables</h2>
+<pre class="w"><code>fun w()
+    dec n: num = 42          -- a whole number (C's int; it wraps around)
+    dec r: real = 2.5        -- C's float
+    dec c: chr = 'w'
+    dec s: str = "text"      -- memory handled for you
+    dec b: bool = true
+    dec guess := n + 1       -- := takes the value's type
+    n = n * 2
+    log(n, r, c, s, b, guess)</code></pre>
+  <p><code>zil</code> is "no value": a function without a return type returns <code>zil</code>.</p>
+</section>
+
+<section>
+  <h2>operators</h2>
+<pre class="w"><code>fun w()
+    dec a := 7
+    log(a + 1, a * 2, a / 2, a % 3, a mod 3, -a)
+    log(a is 7, a is not 7, a &lt; 10 and a &gt; 1, not (a &gt; 9))
+    log("he" + "llo", "abc" &lt; "abd")</code></pre>
+  <p><code>is</code> / <code>==</code>, <code>is not</code> / <code>!=</code>, <code>lt gt le ge</code> as well as <code>&lt; &gt; &lt;= &gt;=</code>. Dividing by zero stops the program with the line it happened on.</p>
+</section>
+
+<section>
+  <h2>choosing</h2>
+<pre class="w"><code>fun w()
+    dec x := 12
+    say x &gt; 10
+        log("big")
+    elf x &gt; 5
+        log("medium")
+    else
+        log("small")
+    lest x is 0, log("not zero")
+    when x % 2 is 0, log("even")</code></pre>
+  <p><code>say</code> and <code>when</code> are if; <code>lest</code> is unless; <code>elf</code> is else if; <code>nor</code> is else unless.</p>
+</section>
+
+<section>
+  <h2>loops</h2>
+<pre class="w"><code>fun w()
+    dec i := 0
+    loop while i &lt; 3, i = i + 1
+    loop until i is 0, i = i - 1
+    loop forever
+        i = i + 1
+        say i is 2, skip
+        say i &gt; 4, stop
+    loop x in [10, 20], log(x)
+    loop i2, word in ["a", "b"], log(i2, word)</code></pre>
+</section>
+
+<section>
+  <h2>functions</h2>
+<pre class="w"><code>fun add(a: num, b: num): num
+    ret a + b
+
+fun grow(n: ref num)            -- ref: changes the caller's variable
+    n = n + 1
+
+fun w(): num
+    dec total := add(2, 3)
+    grow(ref total)
+    log(total)                  -- 6
+    ret 0</code></pre>
+  <p>Functions can come in any order. A call with <code>ref</code> says so, so you can see what may change.</p>
+</section>
+
+<section>
+  <h2>pods</h2>
+<pre class="w"><code>pod Vec
+    x: real
+    y: real
+
+pod Ball
+    pos: Vec
+    name: str
+
+fun w()
+    dec b := Ball(pos: Vec(x: 1, y: 2), name: "ball")
+    b.pos.x = b.pos.x + 10
+    dec copy := b            -- pods are values: this is a copy
+    copy.name = "other"
+    log(b)                   -- Ball(pos: Vec(x: 11.000000, y: 2.000000), name: ball)</code></pre>
+</section>
+
+<section>
+  <h2>vecs</h2>
+<pre class="w"><code>fun w()
+    dec v := [1, 2, 3]
+    v.add(4)
+    v.add_front(0)
+    v[1] = 10
+    dec last := v.pop()
+    dec first := v.pop_front()
+    log(v, v.len, last, first)    -- [10, 2, 3] 3 4 0
+    dec names: vec[str] = []
+    names.add("ann")</code></pre>
+  <p>Copying a vec is as cheap as a pointer: it's only copied when one of the copies changes. An index outside the vec stops the program with a trace.</p>
+</section>
+
+<section>
+  <h2>modules and C</h2>
+<pre class="w"><code>-- lib/shapes.w
+pod Circle
+    r: real
+
+fun area(c: Circle): real
+    ret 3.14 * c.r * c.r</code></pre>
+<pre class="w"><code>-- main.w
+use lib.shapes
+ext lib "m"
+ext fun sqrtf(x: real): real
+
+fun w()
+    dec c := shapes.Circle(r: 2)
+    log(shapes.area(c), sqrtf(16))</code></pre>
+  <p>What a module defines is used by its name; <code>ext fun</code> declares a C function. The standard library (<code>use raylib</code>) is found when there's no file of that name next to yours.</p>
+</section>
+</main>
+<footer><div class="wrap">
+  W is open source (MIT) · <a href="https://github.com/moneyrudh/w-lang">github.com/moneyrudh/w-lang</a> · <a href="https://github.com/moneyrudh/w-lang/blob/develop/docs/LANGUAGE.md">the full language reference</a>
+</div></footer>
+<script src="w.js"></script>
+</body>
+</html>

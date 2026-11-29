@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>W: a small language that compiles to C</title>
+<meta name="description" content="W: a small language with its own keywords and indentation-based blocks that compiles to C. Install with Homebrew; make games with raylib.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><div class="wrap">
+  <a class="logo" href="./">w<span>lang</span></a>
+  <nav>
+    <a href="start.html">get started</a>
+    <a href="tour.html">tour</a>
+    <a href="https://github.com/moneyrudh/w-lang">github</a>
+  </nav>
+</div></header>
+
+<main class="wrap">
+<div class="hero">
+  <h1>W<span class="cursor">_</span><br>a small language that compiles to C.</h1>
+  <p>Its own keywords, blocks by indentation, memory handled for you, and fast C underneath. Write a game in an afternoon.</p>
+  <div class="command"><code>brew install moneyrudh/w/wlang</code><button class="copy">copy</button></div>
+  <p class="caption">macOS and Linux with <a href="https://brew.sh">Homebrew</a>; or <a href="start.html#source">build from source</a>.</p>
+</div>
+
+<pre class="w"><code>pod Ball
+    name: str
+    speed: real
+
+fun bounce(b: ref Ball)
+    b.speed = -b.speed * 1.05
+
+fun w()
+    dec ball := Ball(name: "pong", speed: 320)
+    bounce(ref ball)
+    log(ball.name, "goes", ball.speed)
+
+    dec scores := [3, 5, 2]
+    loop i, s in scores
+        say s &gt; 4, log("player", i, "leads with", s)</code></pre>
+<pre><code><span class="out">$ wlang run ball.w</span>
+pong goes -336.000000
+player 1 leads with 5</code></pre>
+
+<section>
+  <h2>pong, in w</h2>
+  <div class="demo"><img src="pong.png" alt="Pong written in W: two paddles, a ball, the score"></div>
+  <p class="caption">About 150 lines of W on <a href="https://www.raylib.com">raylib</a>. <code>wlang run examples/games/pong.w</code>: W / S against the arrow keys, first to 5.</p>
+</section>
+
+<section>
+  <h2>what's in it</h2>
+  <div class="grid">
+    <div class="card"><h3>compiles to C</h3><p>One readable C file, built with your C compiler at <code>-O2</code>. <code>--emit-c</code> shows it.</p></div>
+    <div class="card"><h3>memory, handled</h3><p>Strings, pods and vecs are freed for you. Memory stays flat in a game loop.</p></div>
+    <div class="card"><h3>pods and vecs</h3><p>Plain data with named fields; growable arrays that copy on write, so passing them is cheap.</p></div>
+    <div class="card"><h3>errors that help</h3><p>Type errors that don't cascade, and runtime errors with a trace of the calls that led there.</p></div>
+    <div class="card"><h3>modules</h3><p><code>use lib.shapes</code>, then <code>shapes.area(c)</code>. A standard library ships with it.</p></div>
+    <div class="card"><h3>calls C</h3><p><code>ext fun sqrtf(x: real): real</code> and <code>ext lib "m"</code>. That's how raylib gets in.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>its own words</h2>
+  <div class="split">
+<pre class="w"><code>say score &gt; best
+    log("new best")
+elf score is best, log("tied")
+else
+    log("try again")</code></pre>
+<pre class="w"><code>loop while lives &gt; 0
+    lives = lives - 1
+    say lives is 1, skip
+loop x in [1, 2, 3], total = total + x
+loop forever, stop</code></pre>
+  </div>
+  <p><code>say</code> is if, <code>elf</code> is else if, <code>lest</code> is unless, <code>dec</code> declares, <code>ret</code> returns, <code>log</code> prints. <a href="tour.html">Take the tour</a>.</p>
+</section>
+</main>
+<footer><div class="wrap">
+  W is open source (MIT) · <a href="https://github.com/moneyrudh/w-lang">github.com/moneyrudh/w-lang</a> · <a href="https://github.com/moneyrudh/w-lang/blob/develop/docs/LANGUAGE.md">the full language reference</a>
+</div></footer>
+<script src="w.js"></script>
+</body>
+</html>

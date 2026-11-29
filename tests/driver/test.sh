@@ -385,6 +385,36 @@ expect_stderr "Check that each ext fun is declared as C has it"
 rm -f prog.w
 finish
 
+# ==================== the website ====================
+
+begin "every complete W program on the website (site/) checks, and runs where it can"
+verdict=$(python3 - "$ROOT/site" "$WLANG" "$CASE" <<'PY'
+import html, re, subprocess, sys, pathlib
+site, wlang, case = sys.argv[1:4]
+pathlib.Path(case, "lib").mkdir(exist_ok=True)
+problems, n = [], 0
+for page in sorted(pathlib.Path(site).glob("*.html")):
+    for block in re.findall(r'<pre class="w"><code>(.*?)</code></pre>', page.read_text(), re.S):
+        code = html.unescape(block)
+        if code.startswith("-- lib/"):   # a module the next example uses
+            pathlib.Path(case, code.split()[1]).write_text(code + "\n")
+            continue
+        if "fun w(" not in code:
+            continue
+        n += 1
+        path = pathlib.Path(case, f"example{n}.w")
+        path.write_text(code + "\n")
+        command = "check" if "use raylib" in code else "run"   # (a window can't open here)
+        result = subprocess.run([wlang, command, str(path)], capture_output=True, text=True)
+        if result.returncode != 0:
+            problems.append(f"{page.name} example {n}: {(result.stdout + result.stderr).strip()[:200]}")
+print("; ".join(problems) if problems else f"ok {n}")
+PY
+)
+case "$verdict" in ok*) ;; *) problem "$verdict" ;; esac
+rm -rf lib example*.w
+finish
+
 # ==================== the standard library ====================
 
 begin "use finds a standard module (and its C helper) when there's no file next to the program"

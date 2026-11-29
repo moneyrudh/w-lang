@@ -77,11 +77,21 @@ Status: ✅ done · 🔨 in progress · ⏳ next · ⬜ later · ❓ blocked on 
 3. ✅ **Pong** in W: `examples/games/pong.w`.
 4. ⬜ **Snake**, then **Breakout**.
 
-## Step 5 — Web ⬜
+## Step 5 — Showcase and editors 🔨
 
-1. ⬜ Site for W (docs from `LANGUAGE.md`, install instructions).
-2. ⬜ Games compiled to WebAssembly (raylib + emscripten) and playable on the site.
-3. ⬜ A small IR between the checker and codegen, then a WebAssembly backend for an in-browser playground.
+Approved 2026-11-28: a website on wlang.dev (hosted on Cloudflare Pages, not GitHub), then a language
+server in `wlang` itself, a VS Code extension, and a release that ships them.
+
+1. ✅ **wlang.dev**: a static site in `site/` (landing page, get started, the tour), minimal and dark in
+   JetBrains Mono. Every program on it is run by the driver tests. Deployed with
+   `npx wrangler pages deploy site` (the user's Cloudflare account).
+2. ⬜ **`wlang lsp`**: a language server (stdio, JSON-RPC) in the same binary. Done: errors as you type,
+   hover (types), go-to-definition.
+3. ⬜ **VS Code extension**: syntax highlighting and the language server client; a `.vsix`.
+4. ⬜ **Release 0.3.0**: Homebrew ships `wlang lsp`.
+
+Later (💭): games compiled to WebAssembly and playable on the site; a WebAssembly backend for an
+in-browser playground.
 
 ## Tooling, any time ⬜
 
