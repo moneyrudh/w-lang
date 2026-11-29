@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Get started · W</title>
+<meta name="description" content="W: a small language with its own keywords and indentation-based blocks that compiles to C. Install with Homebrew; make games with raylib.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><div class="wrap">
+  <a class="logo" href="./">w<span>lang</span></a>
+  <nav>
+    <a href="start.html" class="here">get started</a>
+    <a href="tour.html">tour</a>
+    <a href="https://github.com/moneyrudh/w-lang">github</a>
+  </nav>
+</div></header>
+
+<main class="wrap">
+<div class="hero"><h1>get started</h1><p>Install W, write a program, run it. Then make a game.</p></div>
+
+<section>
+  <h2>install</h2>
+  <div class="command"><code>brew install moneyrudh/w/wlang</code><button class="copy">copy</button></div>
+  <p>That brings in raylib too, for games. Check it worked:</p>
+  <div class="command"><code>wlang --version</code><button class="copy">copy</button></div>
+  <h3 id="source">from source</h3>
+  <p>You need a C compiler, <code>make</code> and <code>flex</code> (on a Mac, the Xcode command line tools have all three).</p>
+<pre><code>git clone https://github.com/moneyrudh/w-lang
+cd w-lang
+make
+make install          <span class="co"># /usr/local/bin/wlang; PREFIX=... to change</span></code></pre>
+</section>
+
+<section>
+  <h2>hello</h2>
+  <p>Save this as <code>hello.w</code>:</p>
+<pre class="w"><code>fun greet(name: str): str
+    ret "hello, " + name
+
+fun w(): num
+    log(greet("world"))
+    ret 0</code></pre>
+<pre><code><span class="out">$ wlang run hello.w</span>
+hello, world</code></pre>
+  <p><code>w()</code> is where a program starts; what it returns is the exit code.</p>
+  <table>
+    <tr><th>command</th><th>what it does</th></tr>
+    <tr><td><code>wlang run hello.w</code></td><td>builds and runs it (<code>wlang hello.w</code> too)</td></tr>
+    <tr><td><code>wlang build hello.w</code></td><td>writes the program <code>./hello</code></td></tr>
+    <tr><td><code>wlang build hello.w --emit-c</code></td><td>... and keeps the C next to it, <code>hello.c</code></td></tr>
+    <tr><td><code>wlang check hello.w</code></td><td>only the errors, nothing built</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>a game</h2>
+  <p>The standard library has raylib: a window, drawing, keys and time.</p>
+<pre class="w"><code>use raylib
+
+fun w()
+    raylib.open(800, 450, "hello")
+    dec x := 0.0
+    loop while raylib.is_open()
+        x = x + 200 * raylib.frame_time()
+        say x &gt; 800, x = 0
+        raylib.begin_frame()
+        raylib.clear(raylib.black)
+        raylib.rect(x, 200, 40, 40, raylib.yellow)
+        raylib.text("hello from w", 20, 20, 30, raylib.white)
+        raylib.end_frame()
+    raylib.close()</code></pre>
+  <p>Then the real thing: <a href="https://github.com/moneyrudh/w-lang/blob/develop/examples/games/pong.w">Pong</a>, in <code>examples/games/</code> of the repo.</p>
+<pre><code>wlang run examples/games/pong.w</code></pre>
+</section>
+
+<section>
+  <h2>next</h2>
+  <p><a href="tour.html">The tour</a> covers the whole language in one page; <a href="https://github.com/moneyrudh/w-lang/blob/develop/docs/LANGUAGE.md">the reference</a> has every rule and what's still to come.</p>
+</section>
+</main>
+<footer><div class="wrap">
+  W is open source (MIT) · <a href="https://github.com/moneyrudh/w-lang">github.com/moneyrudh/w-lang</a> · <a href="https://github.com/moneyrudh/w-lang/blob/develop/docs/LANGUAGE.md">the full language reference</a>
+</div></footer>
+<script src="w.js"></script>
+</body>
+</html>
