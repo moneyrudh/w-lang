@@ -84,7 +84,7 @@ p, li { color: #b8bec7; }
 .card h3 { margin: 0 0 6px; font-size: 15px; color: var(--accent); }
 .card p { margin: 0; font-size: 14px; }
 
-.demo { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #000; }
+/* the screenshot is a whole window, with its own frame and shadow: shown as it is */
 .demo img, .demo video { display: block; width: 100%; height: auto; }
 .caption { color: var(--muted); font-size: 13px; margin: 10px 0 0; }
 
