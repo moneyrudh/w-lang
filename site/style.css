@@ -84,8 +84,11 @@ p, li { color: #b8bec7; }
 .card h3 { margin: 0 0 6px; font-size: 15px; color: var(--accent); }
 .card p { margin: 0; font-size: 14px; }
 
-/* the screenshot is a whole window, with its own frame and shadow: shown as it is */
+/* the screenshot is a whole window, with its own frame and shadow: shown as it is. The shadow is
+   about 6% of its width on each side, so on a wide screen the image reaches that far past the
+   column, and the window itself lines up with the text */
 .demo img, .demo video { display: block; width: 100%; height: auto; }
+@media (min-width: 960px) { .demo img { width: 114%; margin-left: -7%; max-width: none; } }
 .caption { color: var(--muted); font-size: 13px; margin: 10px 0 0; }
 
 .split { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
