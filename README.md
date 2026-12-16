@@ -1,8 +1,18 @@
 # W Lang
 
-A small language with its own keywords and indentation-based blocks that compiles to C.
+A small language with indentation-based blocks that compiles to C.
 
-## Example
+W Lang translates `.w` files to C and uses a C compiler to build executables. It includes a command-line compiler, a language server, and a raylib module for games.
+
+## Quick start
+
+Install with Homebrew:
+
+```sh
+brew install moneyrudh/w/wlang
+```
+
+You also need a C compiler to build or run W programs. Save this example as `squares.w`:
 
 ```w
 fun square(n: num): num
@@ -17,109 +27,95 @@ fun w(): num
     ret 0
 ```
 
-```
-$ wlang squares.w
-1 squared is 1
-2 squared is 4
-3 squared is 9
-```
+Run it:
 
-`wlang build squares.w --emit-c` keeps the generated C next to the executable, as `squares.c`.
-
-## Games
-
-W programs can open a window and draw with [raylib](https://www.raylib.com), from the standard
-library (`use raylib`). Pong is in [`examples/games/pong.w`](examples/games/pong.w):
-
-```bash
-brew install raylib
-wlang run examples/games/pong.w      # left: W / S, right: up / down, first to 5, Enter to play again
+```sh
+wlang squares.w
 ```
 
-## Editors
+From a source checkout, you can build and install instead. This requires a C compiler, `make`, and `flex`:
 
-**VS Code:** the W extension colours `.w` files, shows errors as you type, and answers hover and go
-to definition. Install `wlang-<version>.vsix` from the [latest release](https://github.com/moneyrudh/w-lang/releases/latest):
-
-```bash
-code --install-extension wlang-0.3.0.vsix
-```
-
-**Any editor with a language server client** (Neovim, Helix, Zed, ...): run `wlang lsp` for `.w`
-files. It comes with `wlang`.
-
-## Install
-
-With [Homebrew](https://brew.sh):
-
-```bash
-brew install moneyrudh/w/wlang
-```
-
-From source (needs a C compiler, `make` and `flex`):
-
-```bash
+```sh
 make
-make install                  # installs /usr/local/bin/wlang (set PREFIX=... to change)
+make install
 ```
 
-`wlang` compiles the generated C with your system C compiler (`$CC`, else `cc`).
+The build produces `build/wlang`. Installation puts the compiler under `/usr/local/bin` and the standard library under `/usr/local/share/wlang/lib` by default; set `PREFIX` to change the installation prefix.
 
 ## Usage
 
-```bash
-wlang hello.w                 # build and run (same as: wlang run hello.w)
-wlang build hello.w           # writes the executable ./hello
-wlang build hello.w --emit-c  # also keeps ./hello.c
-wlang check hello.w           # report errors only
-wlang --help                  # all options (-o, --emit-c, --cc)
+### Build or check a program
+
+```sh
+wlang build hello.w
+wlang build hello.w --emit-c
+wlang check hello.w
 ```
 
-## Types
+`build` creates an executable named `hello`; `--emit-c` also keeps `hello.c`. `check` reports errors without writing output. The `run` command builds and runs a program, passes arguments after the `.w` file to it, and returns its exit code. Omitting `run` does the same thing, as in Quick start.
 
+Use `-o` with `build` to choose the executable path, or `--cc` with `run` or `build` to choose the C compiler. See the full options with:
+
+```sh
+wlang --help
 ```
-num  -> int
-real -> float
-chr  -> char
-str  -> char*
-bool -> bool
-zil  -> void
+
+### Run the Pong example
+
+From a source checkout, install raylib and run the game:
+
+```sh
+brew install raylib
+wlang run examples/games/pong.w
 ```
+
+The left paddle uses W/S and the right uses the arrow keys. The first to five wins; Enter starts another game. The raylib module requires raylib to be installed.
 
 ## Language
 
-[`docs/LANGUAGE.md`](docs/LANGUAGE.md) has the full syntax and what works today, what's decided, and what's still an idea. [`examples/hello.w`](examples/hello.w) is a short tour.
+W uses `fun w()` as the program entry point, `dec` for variables, and indentation for blocks. Its types include `num`, `real`, `chr`, `str`, `bool`, `vec[T]`, and user-defined `pod` types. The compiler loads modules, checks the program, and generates C.
+
+See [the language reference](docs/LANGUAGE.md) for syntax and feature status, and [the example tour](examples/hello.w) for functions, conditionals, and loops.
+
+## Configuration
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `CC` | `cc` | C compiler used for generated programs; `--cc` overrides it. |
+| `WLANG_STDLIB` | Installed library or repository `stdlib/` | Overrides the standard-library directory. |
+
+A `use` first looks for a local module, then in the standard library. The `raylib` module is included in the standard library, but its external raylib dependency must be installed separately.
+
+## Editors
+
+The [VS Code extension](editors/vscode/README.md) provides syntax highlighting, diagnostics, hover, and go to definition. Install the VSIX from the [latest release](https://github.com/moneyrudh/w-lang/releases/latest). If the compiler is not on your `PATH`, set `wlang.path` in VS Code.
+
+Other editors with a language server client can use `wlang lsp` for `.w` files.
 
 ## Development
 
-```bash
-make                # builds build/wlang
-make test           # language tests, then tests of the wlang command
-make test-asan      # same, with AddressSanitizer + UBSan
-make analyze        # clang static analyzer
-make fuzz           # mutation fuzzer against the sanitizer build
+From a source checkout:
+
+```sh
+make test
+make test-asan
+make analyze
+make fuzz
 ```
 
-[`ROADMAP.md`](ROADMAP.md) is the plan (the goal: simple games written in W), and [`DECISIONS.md`](DECISIONS.md) lists open design questions.
+`make test` runs unit, language, and driver tests. `make test-asan` runs the language and driver tests with AddressSanitizer and UBSan. `make analyze` requires clang; `make fuzz` uses Python 3 and the sanitizer build. CI runs tests on Linux and macOS, plus static analysis and fuzzing on Linux. The raylib integration test is skipped on Linux in CI and covered on macOS.
 
-```
-src/
-  main.c       the wlang command
-  driver/      transpile pipeline, C compiler and program runner
-  core/        AST, error reporting
-  language/    token, type and operator tables
-  lexer/       flex rules + indentation layout
-  parser/      recursive descent parser
-  checker/     name resolution and type checking
-  codegen/     C code generation
-  util/        hashmap
-  runtime/     helpers for generated programs
-include/       public header for each stage
-examples/      example W programs
-tests/         make test (run/ and errors/ by language feature, driver/ for the wlang command), fuzz/
-docs/          LANGUAGE.md: syntax and feature status
-```
+| Path | Purpose |
+| --- | --- |
+| `src/main.c` | Command-line entry point |
+| `src/driver/` | Compilation pipeline, C toolchain, and editor support |
+| `src/lexer/`, `src/parser/` | Lexing, indentation handling, and parsing |
+| `src/checker/`, `src/codegen/` | Semantic checks and C generation |
+| `src/runtime/`, `stdlib/` | Runtime helpers and standard modules |
+| `tests/` | Language, unit, driver, editor, and fuzz tests |
+
+See [the roadmap](ROADMAP.md) and [design questions](DECISIONS.md) for planned work.
 
 ## License
 
-[MIT](LICENSE)
+MIT, see [LICENSE](LICENSE).
